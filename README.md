@@ -203,7 +203,7 @@ The solution includes an enterprise test suite of **103 automated tests across t
 ┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                       103 FULL-STACK TESTS (100% PASS)                                        │
 ├──────────────────────────────┬────────────────────────────────┬───────────────────────┬───────────────────────┤
-│ BACKEND UNIT & INTEGRATION(76)│ CONCURRENCY STRESS TESTS (4)   │ FRONTEND UNIT (21)    │ PLAYWRIGHT E2E (6)    │
+│ BACKEND UNIT & INT. (76)     │ CONCURRENCY STRESS TESTS (4)   │ FRONTEND UNIT (21)    │ PLAYWRIGHT E2E (6)    │
 │ • AdminServiceTests (10)     │ • 30-Worker Race (0 Collision) │ • AuthService (4)     │ • Auth RBAC Gate (1)  │
 │ • AuthIntegrationTests (5)   │ • 100K SLA Benchmark (<500ms)  │ • CompleteModal (4)   │ • Patient Portal (1)  │
 │ • RateLimitingTests (1)      │ • Past-1M Dynamic Scale (1)    │ • SkipModal (5)       │ • Nurse Station (1)   │

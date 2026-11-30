@@ -1,21 +1,19 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-11-28  
+> **Last Updated**: 2026-11-30  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
 > **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 76 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 21 Jasmine Tests & 6 Playwright E2E Tests)  
-> **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless `sql-vitalq-prod.database.windows.net` (`sqldb-vitalq-prod` in `centralindia`, Pune)  
+> **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, 24/7 Availability Ping Tests, and Trivy CVE Scanners  
 > **Live Web Client**: [ca-vitalq-web](https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
-> **Live Redis Service**: `ca-vitalq-redis` (Internal TCP Port 6379 in `cae-vitalq-prod`)  
-> **Live Telemetry**: `appi-vitalq-prod` (Azure Application Insights linked to `log-vitalq-prod`)  
-> **Live Key Vault**: `kv-vitalq-prod` (Azure Key Vault in `centralindia`)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
 > **Test Coverage**: 103 Automated Tests Across the Stack (76 Backend xUnit + 21 Frontend Jasmine + 6 Playwright E2E, 100% Pass Rate)  
-> **Active Branch**: `feat/playwright-e2e-testing`  
+> **Active Branch**: `main`  
+> **Release Tag**: `v1.0.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
@@ -26,12 +24,12 @@ This central index provides direct links to all specialized documentation files 
 
 | Document | File Path | Scope & Primary Purpose |
 | :--- | :--- | :--- |
-| **Project Master State** | [`PROJECT_STATE.md`](file:///d:/Projects/VitalQ/PROJECT_STATE.md) | Exhaustive historical log of all 11 completed development phases, physical database schema, 23 B-Tree indexes, and detailed architectural audit records. |
+| **Project Master State** | [`PROJECT_STATE.md`](file:///d:/Projects/VitalQ/PROJECT_STATE.md) | Local-only historical log (`.gitignore`d) of all 23 completed development phases, database schema, and detailed architectural audit records. |
 | **Public README** | [`README.md`](file:///d:/Projects/VitalQ/README.md) | Public repository overview, badges, clinical role feature summaries, architecture diagrams, and test scorecards. |
 | **Frontend Architecture** | [`web/ARCHITECTURE.md`](file:///d:/Projects/VitalQ/web/ARCHITECTURE.md) | Deep technical guide for Angular 19: Signals reactive state, OnPush change detection, Web Audio harmonic chime synthesizer ($C_5 \rightarrow E_5 \rightarrow G_5$), and modal teleportation. |
-| **Web Client Guide** | [`web/README.md`](file:///d:/Projects/VitalQ/web/README.md) | Angular developer guide, npm commands, proxy configuration (`proxy.conf.json`), and build targets. |
-| **Azure Cloud Roadmap** | [`AZURE_MASTER_ROADMAP.md`](file:///d:/Projects/VitalQ/AZURE_MASTER_ROADMAP.md) | The 6-module cloud roadmap (Docker, Azure Container Apps, Azure SQL, Redis distributed caching, GitHub Actions CI/CD, Application Insights) and Infopark Kochi technical interview questions. |
-| **Bicep IaC Guide** | [`infra/README.md`](file:///d:/Projects/VitalQ/infra/README.md) | Declarative Azure Bicep Infrastructure as Code deployment runbook, pre-flight validation, and What-If analysis commands (Internal Runbook). |
+| **Web Client Guide** | [`web/README.md`](file:///d:/Projects/VitalQ/web/README.md) | Angular developer guide, npm commands, Karma unit test & Playwright E2E commands, and build targets. |
+| **Azure Bicep IaC** | [`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep) | Declarative multi-module Azure Bicep Infrastructure as Code orchestrator for Container Apps, SQL, Key Vault, and Telemetry. |
+| **CI/CD Pipelines** | [`.github/workflows/ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml) | Automated build, security scanning (CodeQL, Gitleaks, Trivy), unit/integration/E2E test gates, and Azure Container Apps CD (`cd.yml`). |
 
 ---
 
@@ -53,9 +51,17 @@ BUSINESS LOGIC SERVICES                    API CONTROLLERS
 ### Solution Directory Structure
 ```
 VitalQ/
-├── .github/workflows/ci.yml            # Parallel CI (Backend, Frontend, Gated Docker Builds)
+├── .github/
+│   ├── dependabot.yml                  # LTS dependency stability rules (limit 0 for NuGet/npm, actions active)
+│   └── workflows/
+│       ├── ci.yml                      # Parallel CI, Playwright E2E, Coverage Gate & Trivy Scans
+│       ├── cd.yml                      # Pre-deployment stop-gate & Azure Container Apps CD
+│       └── codeql.yml                  # DevSecOps SAST (C# & JavaScript/TypeScript)
+├── .editorconfig                       # Unified formatting (UTF-8, LF, 4-space C#, 2-space web)
+├── .gitleaks.toml                      # Secret leak prevention config with test allowlists
 ├── .dockerignore                       # Docker build context exclusions
 ├── docker-compose.yml                  # Root multi-container orchestrator (API + Web + SQL)
+├── infra/                              # Declarative Azure Bicep IaC (main.bicep + modules)
 ├── api/                                # ASP.NET Core 8 Web API Solution
 │   ├── VitalQ.sln
 │   ├── VitalQ.API/
@@ -65,7 +71,7 @@ VitalQ/
 │   │   ├── Hubs/                       # QueueHub.cs (SignalR WebSocket hub)
 │   │   ├── Services/                   # QueueNotificationService.cs (SignalR broadcaster)
 │   │   ├── BackgroundServices/         # AgingWorker.cs (Background priority loop runs every 60s)
-│   │   └── Program.cs                  # Pipeline, rate limiting, CORS, pooled DbContext warmup
+│   │   └── Program.cs                  # Pipeline, two-tier rate limiting, CORS, Managed Identity & warmup
 │   │
 │   ├── VitalQ.BusinessLogic/
 │   │   ├── Admin/                      # IAdminService.cs & AdminService.cs
@@ -79,15 +85,19 @@ VitalQ/
 │   │
 │   ├── VitalQ.DataAccess/
 │   │   ├── VitalQDbContext.cs          # EF Core DbContext with model configurations
+│   │   ├── DbInitializer.cs            # Idempotent non-destructive startup seeder
 │   │   ├── Models/                     # Entities (User, Patient, QueueToken, NursingStation, etc.)
 │   │   └── DTOs/                       # Data Transfer Objects
 │   │
-│   └── VitalQ.Tests/                   # 50 xUnit Automated Unit & Concurrency Tests
+│   └── VitalQ.Tests/                   # 76 xUnit Unit, Concurrency & Integration Tests
+│       ├── Admin/                      # AdminServiceTests.cs
 │       ├── Algorithms/                 # MrnGeneratorTests.cs & PriorityScoreCalculatorTests.cs
 │       ├── Auth/                       # AuthServiceTests.cs
 │       ├── Concurrency/                # ConcurrencyStressTests.cs (Atomic token & MRN stress tests)
+│       ├── DataAccess/                 # DbInitializerTests.cs
 │       ├── Doctor/                     # DoctorServiceSafetyTests.cs
 │       ├── Health/                     # DatabaseHealthCheckTests.cs
+│       ├── Integration/                # WebApplicationFactory HTTP pipeline integration tests
 │       ├── Nurse/                      # NurseServiceTriageTests.cs
 │       ├── Patient/                    # PatientServiceTests.cs
 │       ├── Public/                     # PublicServiceTests.cs
@@ -95,10 +105,14 @@ VitalQ/
 │
 └── web/                                # Angular 19 SPA (Tailwind CSS 3.4)
     ├── Dockerfile                      # Multi-stage Angular 19 + Nginx Alpine image (<25MB)
-    ├── nginx.conf                      # Production Nginx SPA routing & SignalR proxy
+    ├── nginx.conf                      # Production Nginx SPA routing, SignalR proxy & CSP/HSTS headers
     ├── package.json
     ├── angular.json
-    ├── karma.conf.js                   # Karma test runner with ChromeHeadlessNoSandbox
+    ├── karma.conf.js                   # Karma test runner (21 Jasmine specs via ChromeHeadlessNoSandbox)
+    ├── playwright.config.ts            # Microsoft Playwright E2E config
+    ├── serve.js                        # Allowlist-secured SPA static server for Playwright E2E
+    ├── e2e/
+    │   └── clinical-journey.spec.ts    # 6 multi-role Playwright E2E browser tests
     └── src/
         ├── app/
         │   ├── core/                   # Guards, Interceptors, Global Services
@@ -228,7 +242,7 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
    - Use `IdleTimeoutService` to automatically terminate sessions after 15 minutes of inactivity.
    - Use HttpOnly cookies for refresh tokens.
 6. **Clickable Links**: Reference all files with the `file:///` URI scheme using forward slashes (e.g. `[Program.cs](file:///d:/Projects/VitalQ/api/VitalQ.API/Program.cs)`).
-7. **Cloud & Containerization Scope**: Multi-stage Dockerfiles, Nginx configuration, Docker Compose, and GitHub Actions CI test/build workflows are implemented. Cloud hosting (Azure Container Apps, Azure SQL, Redis, ACR) is documented in [`AZURE_MASTER_ROADMAP.md`](file:///d:/Projects/VitalQ/AZURE_MASTER_ROADMAP.md) as the next live deployment phase.
+7. **Cloud & Containerization Scope**: Multi-stage Dockerfiles, Nginx configuration, Docker Compose, GitHub Actions CI/CD pipelines ([`ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml), [`cd.yml`](file:///d:/Projects/VitalQ/.github/workflows/cd.yml)), and declarative Azure Bicep IaC ([`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep)) are live and deployed on Azure Container Apps. Never hardcode secrets, private Key Vault URIs, or internal Azure resource identifiers inside tracked Markdown files.
 8. **Explain First & Await User Review**: Always provide a detailed explanation of proposed code or architecture changes first and allow the user to review before proceeding with execution.
 9. **Automatic Documentation Updates on Completion**: Automatically update master documentation and memory files (`GEMINI.md`, `PROJECT_STATE.md`, `README.md`) as soon as any task or phase completes without requiring separate user prompting.
 
@@ -249,90 +263,75 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 
 ### B. Phase 12 Achievements: Azure Cloud Infrastructure & Container Apps (Module 2)
 1. **Cloud Resource Group & Governance**:
-   - Provisioned `rg-vitalq-prod-centralindia` in Pune (`centralindia`) on Pay-As-You-Go subscription.
-   - Configured $10.00/month budget guardrail with proactive alert thresholds (50%, 75%, 90%, 100%).
+   - Provisioned dedicated Azure resource group in `centralindia` (Pune) with a monthly budget guardrail and alert thresholds (50%, 75%, 90%, 100%).
 2. **Azure Container Registry (ACR)**:
-   - Provisioned private registry `crvitalqprod.azurecr.io` (Basic SKU).
+   - Provisioned private Azure Container Registry (Basic SKU).
    - Built production container images in the cloud via ACR Tasks (`az acr build`) without local Docker daemon dependencies.
 3. **Azure Container Apps Serverless Microservices**:
-   - Provisioned managed Container Apps Environment `cae-vitalq-prod` backed by Log Analytics (`log-vitalq-prod`).
+   - Provisioned managed Container Apps Environment backed by Log Analytics.
    - Deployed Backend API (`ca-vitalq-api`): Running on .NET 8 chiseled runtime with HTTP 200 liveness probes.
    - Deployed Frontend SPA (`ca-vitalq-web`): Running on Nginx Alpine with dynamic DNS resolution via Azure recursive resolver (`168.63.129.16`) and runtime environment variable substitution (`BACKEND_URL`).
    - Reverse-proxied TLS traffic with SNI pass-through (`proxy_ssl_server_name on`). Verified live at `https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io`.
 
 ### C. Phase 13 Achievements: Azure SQL Database & Cloud Persistence (Module 3)
 1. **Azure SQL Server & Serverless Database**:
-   - Provisioned logical Azure SQL Server `sql-vitalq-prod.database.windows.net` in `centralindia` (Pune).
-   - Deployed serverless database `sqldb-vitalq-prod` with 60-minute auto-pause and Azure monthly free-tier limits.
+   - Provisioned logical Azure SQL Server and serverless database in `centralindia` (Pune) with 60-minute auto-pause.
 2. **Cloud Security & Firewall**:
-   - Configured firewall rule `AllowAllWindowsAzureIps` (`0.0.0.0`) permitting Container Apps communication over port 1433 with TLS encryption.
-   - Whitelisted client developer IP for administrative migration tasks.
-   - Encrypted connection string stored in Azure Container Apps Secret Store (`sql-connection-string`).
+   - Configured Azure services firewall rule permitting Container Apps communication over port 1433 with TLS encryption.
+   - Encrypted connection details stored in Azure Key Vault / Container Apps Secret Store.
 3. **Full Data & Schema Migration**:
-   - Exported and migrated all 7 tables and 23 B-Tree performance indexes via `vitalq_cloud_seed.sql`.
-   - Imported all 392 active clinical records (8 departments, 8 nursing stations, 121 users, 16 doctors, 103 patients, 90 tokens, 46 triage assessments) into Azure SQL.
+   - Exported and migrated all 7 tables and 23 B-Tree performance indexes into Azure SQL.
+   - Imported 392 active clinical seed records across 8 departments, 8 nursing stations, users, doctors, patients, tokens, and triage assessments.
 4. **Runtime ICU Globalization Hardening**:
    - Upgraded .NET 8 runtime to `mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled-extra` to supply ICU globalization libraries required by SQL Server collation.
-   - Built and deployed via ACR Tasks (`cu5`). Verified live `/health` returning HTTP 200 `Healthy` with ~90ms SQL roundtrip latency.
+   - Verified live `/health` returning HTTP 200 `Healthy`.
 
 ### D. Phase 14 Achievements: Module 4 Redis Distributed Caching & Scale-Out
 1. **Serverless Redis Deployment**:
-   - Deployed internal Container App `ca-vitalq-redis` on TCP port 6379 in `cae-vitalq-prod`.
-   - Zero-cost architecture sharing existing Container Apps Environment quota.
+   - Deployed internal Redis Container App on TCP port 6379 inside the private Container Apps Environment (zero external exposure, zero extra cost).
 2. **Multi-Tier L1/L2 Caching Engine**:
    - Implemented in `PublicService.cs`: L1 Memory (sub-millisecond) + L2 Redis (5-min shared cache across all replicas) + L3 Azure SQL fallback.
    - Implemented targeted cache invalidation in `AdminService.cs` and `DoctorService.cs`.
 3. **SignalR WebSocket Redis Backplane**:
    - Configured `AddStackExchangeRedis` on SignalR builder with channel prefix `VitalQ_SignalR`.
    - Broadcasts real-time events (`PatientCalled`, `QueueUpdated`, `TokenBooked`) across multi-replica container instances.
-4. **Cloud API Revision Deployment**:
-   - Built and pushed `vitalq-api:redis-v1` to ACR (`crvitalqprod.azurecr.io`).
-   - Deployed revision `ca-vitalq-api--0000005` with `ConnectionStrings__RedisConnection=ca-vitalq-redis:6379`.
-   - Verified live `/health` returning HTTP 200 `Healthy`.
-5. **Test Coverage**:
-   - Added 2 new unit tests in `PublicServiceTests.cs`.
+4. **Test Coverage Milestone**:
    - Total test suite at 66 tests (53 backend + 13 frontend, 100% pass rate).
 
 ### E. Phase 15 Achievements: Module 6 Zero-Secret Architecture & EF Core Migrations
 1. **Azure Key Vault & Managed Identity Integration**:
-   - Provisioned Azure Key Vault `kv-vitalq-prod` in `centralindia` (Pune).
+   - Provisioned Azure Key Vault in `centralindia` (Pune) with RBAC authorization.
    - Configured System-Assigned Managed Identity on `ca-vitalq-api`.
-   - Stored `JwtKey` in Key Vault; linked via Container Apps Secret Store (`keyvaultref:https://kv-vitalq-prod.vault.azure.net/secrets/JwtKey,identityref:system`).
-   - Configured Passwordless Azure SQL connection string with Active Directory Default authentication.
+   - Stored JWT signing key in Key Vault via Container Apps Secret Store reference and configured Passwordless Azure SQL connection via Managed Identity.
 2. **Automated In-App EF Core Migrations**:
    - Baselined initial database schema with `20261121100154_InitialBaseline`.
-   - Configured in-app startup database migration in `Program.cs` (`db.Database.MigrateAsync()`), executing with native Managed Identity privileges inside Azure Container Apps.
+   - Configured non-destructive database initialization using Managed Identity privileges inside Azure Container Apps.
 3. **Repository Security Sanitization**:
-   - Removed cleartext credentials from public `README.md` and added Role-Based Access Control matrix.
-   - Redacted internal Azure resource identifiers from public documentation.
-   - Sanitized local PC hostnames and fallback signing secrets from `appsettings.json` and HTTP test files.
+   - Removed cleartext credentials and redacted internal Azure resource identifiers from public documentation.
+   - Sanitized local hostnames and fallback signing secrets from committed config files.
    - Verified 100% test pass rate across all 66 automated tests.
 
 ### F. Phase 16 Achievements: Module 7 Declarative Infrastructure as Code (Azure Bicep)
 1. **Modular Infrastructure as Code Architecture**:
    - Authored master deployment orchestrator [`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep).
    - Authored specialized Bicep modules in `infra/modules/`:
-     - `logAnalytics.bicep`: Log Analytics Workspace (`log-vitalq-prod`).
-     - `appInsights.bicep`: Application Insights APM component (`appi-vitalq-prod`).
-     - `keyVault.bicep`: Azure Key Vault with soft-delete & RBAC permissions (`kv-vitalq-prod`).
-     - `sqlServer.bicep`: Azure SQL Server and Serverless Database (`sqldb-vitalq-prod`).
-     - `containerApps.bicep`: Managed Environment (`cae-vitalq-prod`), Redis, Web client, and .NET API with System-Assigned Managed Identity.
-   - Parameterized configurations cleanly in [`infra/main.parameters.json`](file:///d:/Projects/VitalQ/infra/main.parameters.json).
+     - `logAnalytics.bicep`: Log Analytics Workspace.
+     - `appInsights.bicep`: Application Insights APM component.
+     - `keyVault.bicep`: Azure Key Vault with soft-delete & RBAC permissions.
+     - `sqlServer.bicep`: Azure SQL Server and Serverless Database.
+     - `containerApps.bicep`: Managed Environment, internal Redis, Web client, and .NET API with System-Assigned Managed Identity.
+   - Parameterized non-secret configurations cleanly in [`infra/main.parameters.json`](file:///d:/Projects/VitalQ/infra/main.parameters.json).
 2. **Compiler & Linter Verification**:
-   - Compiled with Azure Bicep CLI (`az bicep build --file infra/main.bicep`).
-   - Achieved 100% clean compilation with 0 errors and 0 linter warnings.
-3. **Deployment Runbook**:
-   - Authored comprehensive documentation in [`infra/README.md`](file:///d:/Projects/VitalQ/infra/README.md) for template pre-flight validation, What-If simulation, and group deployments.
+   - Compiled with Azure Bicep CLI (`az bicep build --file infra/main.bicep`) with 0 errors and 0 linter warnings, validated automatically in CI.
 
 ### G. Phase 17 Achievements: Module 8 Production Metric Alerting & Action Groups
 1. **Automated Azure Monitor Action Group**:
-   - Authored [`infra/modules/alerts.bicep`](file:///d:/Projects/VitalQ/infra/modules/alerts.bicep) provisioning `ag-vitalq-prod-devops`.
-   - Parameterized email notifications with Common Alert Schema enabled.
+   - Authored [`infra/modules/alerts.bicep`](file:///d:/Projects/VitalQ/infra/modules/alerts.bicep) with parameterized alert action group and Common Alert Schema.
 2. **Four Critical Metric Alert Rules**:
-   - **HTTP 5xx Server Error Spike (`alert-vitalq-api-5xx-errors`)**: Severity 1 error triggering on > 5 failed requests in 5 minutes via Application Insights.
-   - **Proactive Memory Warning (`alert-vitalq-api-high-memory`)**: Severity 2 warning triggering when API container working set exceeds 800 MiB (80% ceiling) before OOM termination.
-   - **Container CPU Surge (`alert-vitalq-api-high-cpu`)**: Severity 2 warning triggering when API CPU exceeds 80% allocation for 5 minutes.
-   - **Azure SQL Serverless Compute Alert (`alert-vitalq-sql-high-compute`)**: Severity 2 warning triggering when database CPU exceeds 85% for 10 minutes.
+   - **HTTP 5xx Server Error Spike**: Severity 1 error triggering on > 5 failed requests in 5 minutes via Application Insights.
+   - **Proactive Memory Warning**: Severity 2 warning triggering when API container working set exceeds 800 MiB (80% ceiling) before OOM termination.
+   - **Container CPU Surge**: Severity 2 warning triggering when API CPU exceeds 80% allocation for 5 minutes.
+   - **Azure SQL Serverless Compute Alert**: Severity 2 warning triggering when database CPU exceeds 85% for 10 minutes.
 3. **Master Orchestrator Integration**:
    - Integrated `alerts.bicep` directly into [`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep).
    - Validated entire 7-module Bicep suite with zero compilation errors and zero warnings.
@@ -362,11 +361,11 @@ To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without intr
 ├───────────────────────┬─────────────────────────────────┬────────────────────────────────────────┤
 │ Phase                 │ Scope & Focus                   │ Tooling & Safety Guarantees            │
 ├───────────────────────┼─────────────────────────────────┼────────────────────────────────────────┤
-│ Phase 19 (Current)    │ API Integration Test Suite      │ WebApplicationFactory, Real HTTP 429   │
-│ Phase 20              │ Automated Code Coverage Gate    │ Coverlet, Karma Lcov, 80%+ CI Threshold│
-│ Phase 21              │ DevSecOps Static Analysis       │ GitHub CodeQL SAST (OWASP Top 10)      │
-│ Phase 22              │ Idempotent Zero-Data-Loss DB    │ EF Core Idempotent SQL, Schema Safety  │
-│ Phase 23              │ End-to-End Clinical Journey     │ Microsoft Playwright, WebSockets E2E   │
+│ Phase 19 (Completed)  │ API Integration Test Suite      │ WebApplicationFactory, Real HTTP 429   │
+│ Phase 20 (Completed)  │ Automated Code Coverage Gate    │ Coverlet, Karma Lcov, 80%+ CI Threshold│
+│ Phase 21 (Completed)  │ DevSecOps Static Analysis       │ GitHub CodeQL SAST (OWASP Top 10)      │
+│ Phase 22 (Completed)  │ Idempotent Zero-Data-Loss DB    │ EF Core Idempotent SQL, Schema Safety  │
+│ Phase 23 (Completed)  │ End-to-End Clinical Journey     │ Microsoft Playwright, Release v1.0.0   │
 └───────────────────────┴─────────────────────────────────┴────────────────────────────────────────┘
 ```
 
@@ -477,5 +476,7 @@ To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without intr
     - Added `e2e-playwright` job to [`.github/workflows/ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml) and gated `coverage-gate` on all 5 upstream checks.
     - Enforced Playwright execution inside `verify-build-and-tests` pre-deployment gate in [`.github/workflows/cd.yml`](file:///d:/Projects/VitalQ/.github/workflows/cd.yml).
   - **Dependabot LTS Governance ([`.github/dependabot.yml`](file:///d:/Projects/VitalQ/.github/dependabot.yml))**:
-    - Configured automated dependency grouping and major-version ignore rules to keep `.NET 8 LTS` and `Angular 19 LTS` protected from breaking upstream bumps.
+    - Restricted automatic NuGet/npm bot PRs (`open-pull-requests-limit: 0` with `version-update:semver-major` and TypeScript minor ignores) so `.NET 8 LTS` and `Angular 19 LTS` remain protected while Dependabot Alerts stay enabled in GitHub Security and `github-actions` stays updated automatically.
+  - **Production Release (`v1.0.0`)**:
+    - Consolidated all branches to `main`, merged all CI/CD and Playwright gates, and tagged official GitHub Release `v1.0.0`.
 * **Cost**: $0.00 (Headless Chromium on GitHub-hosted runners).
