@@ -48,21 +48,19 @@ This uses a multi-stage Dockerfile with Node.js 20 Alpine for compilation and Ng
 
 ## Running unit tests
 
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+To execute the 21 Jasmine unit tests with headless Chrome via Karma, run:
 
 ```bash
-ng test
+npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 ```
 
 ## Running end-to-end tests
 
-For end-to-end (e2e) testing, run:
+To execute the 6 Microsoft Playwright clinical journey tests (configured via [`playwright.config.ts`](playwright.config.ts) and [`serve.js`](serve.js)), build the bundle and run:
 
 ```bash
-ng e2e
+npm run build && npm run e2e
 ```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
 
 ## Additional Resources
 
