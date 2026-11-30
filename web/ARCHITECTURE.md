@@ -103,7 +103,7 @@ VitalQ does **not** hammer the backend API with `setInterval` polling loops. Ins
    - `onPatientCalled$`
    - `onQueueUpdated$`
    - `onScoresRecalculated$`
-4. Components subscribe and update their **Angular Signals** silently in $<1\text{ms}$.
+4. Components subscribe and update their **Angular Signals** reactively with `OnPush` change detection.
 
 ### Web Audio Summons Chime
 When a patient's status transitions to `Called`, `PatientDashboardComponent.playHospitalChime()` synthesizes an ascending 3-tone chime ($C_5 \rightarrow E_5 \rightarrow G_5$) using native browser `AudioContext` without requiring external MP3 assets.
