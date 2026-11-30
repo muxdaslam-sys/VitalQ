@@ -96,7 +96,8 @@ jobs:
             --template-file infra/main.bicep \
             --parameters infra/main.parameters.json \
             --parameters sqlAdministratorLogin="${{ secrets.SQL_ADMIN_USERNAME }}" \
-            --parameters sqlAdministratorLoginPassword="${{ secrets.SQL_ADMIN_PASSWORD }}"
+            --parameters sqlAdministratorLoginPassword="${{ secrets.SQL_ADMIN_PASSWORD }}" \
+            --parameters alertEmailAddress="${{ secrets.ALERT_EMAIL_ADDRESS }}"
 
       - name: Build and Push Backend Container Image (.NET 8)
         run: |
