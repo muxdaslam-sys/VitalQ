@@ -65,7 +65,7 @@ VitalQ/
 ├── api/                                # ASP.NET Core 8 Web API Solution
 │   ├── VitalQ.sln
 │   ├── VitalQ.API/
-│   │   ├── Dockerfile                  # Multi-stage .NET 8 chiseled production image (~120MB)
+│   │   ├── Dockerfile                  # Multi-stage .NET 8 chiseled production image
 │   │   ├── Controllers/                # Role controllers (Admin, Auth, Doctor, Nurse, Patient, Public)
 │   │   ├── Health/                     # DatabaseHealthCheck.cs (/health & /health/live)
 │   │   ├── Hubs/                       # QueueHub.cs (SignalR WebSocket hub)
@@ -104,7 +104,7 @@ VitalQ/
 │       └── Helpers/                    # TestDbContextFactory.cs (InMemory EF Core Provider)
 │
 └── web/                                # Angular 19 SPA (Tailwind CSS 3.4)
-    ├── Dockerfile                      # Multi-stage Angular 19 + Nginx Alpine image (<25MB)
+    ├── Dockerfile                      # Multi-stage Angular 19 + Nginx Alpine image
     ├── nginx.conf                      # Production Nginx SPA routing, SignalR proxy & CSP/HSTS headers
     ├── package.json
     ├── angular.json
@@ -237,7 +237,7 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
    - Enforce `ChangeDetectionStrategy.OnPush` on all components.
    - Clean up RxJS subscriptions using `takeUntilDestroyed()`.
 4. **Pure SVGs & Zero Emojis**: All UI components must use clean inline SVGs. Zero raw platform emojis (`⚡`, `🚨`, `✓`, `✕`).
-5. **Session Security & HIPAA Compliance**:
+5. **Session Security Controls**:
    - Store user session data in `sessionStorage` (auto-lock on browser shutdown).
    - Use `IdleTimeoutService` to automatically terminate sessions after 15 minutes of inactivity.
    - Use HttpOnly cookies for refresh tokens.
@@ -252,9 +252,9 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 
 ### A. Phase 11 Achievements: Multi-Stage Containers & Parallel CI
 1. **Multi-Stage Container Architecture**:
-   - **Backend**: Built .NET 8 SDK build stage and runtime packaging on `mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled`. Image size reduced to ~120MB with non-root security compliance.
-   - **Frontend**: Built Node.js 20 Alpine stage with production `ng build` and lightweight `nginx:alpine` runtime (<25MB) with custom SPA fallback routing and WebSocket reverse proxying for SignalR.
-   - **Local Orchestration**: Authored `docker-compose.yml` linking SQL Server 2022 (`vitalq-db`), Web API (`vitalq-api`), and Angular SPA (`vitalq-web`) over an isolated bridge network (`vitalq-network`).
+   - **Backend**: Built .NET 8 SDK build stage and minimal chiseled runtime packaging (`mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled-extra`) with non-root security hardening.
+   - **Frontend**: Built Node.js 20 Alpine stage with production `ng build` and lightweight `nginx:alpine` runtime with SPA fallback routing and WebSocket reverse proxying for SignalR.
+   - **Local Orchestration**: Authored `docker-compose.yml` linking SQL Server 2022 (`vitalq-db`), Redis (`vitalq-redis`), Web API (`vitalq-api`), and Angular SPA (`vitalq-web`) over an isolated bridge network (`vitalq-network`).
 2. **Industry-Standard Parallel CI Pipelines**:
    - Converted sequential scripts into a 3-job parallel pipeline in `.github/workflows/ci.yml`:
      - `Backend Build (.NET 8)`: Restores, compiles, and runs 51 xUnit tests.
@@ -280,8 +280,7 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
    - Configured Azure services firewall rule permitting Container Apps communication over port 1433 with TLS encryption.
    - Encrypted connection details stored in Azure Key Vault / Container Apps Secret Store.
 3. **Full Data & Schema Migration**:
-   - Exported and migrated all 7 tables and 23 B-Tree performance indexes into Azure SQL.
-   - Imported 392 active clinical seed records across 8 departments, 8 nursing stations, users, doctors, patients, tokens, and triage assessments.
+   - Migrated the EF Core relational schema and initial clinical seed records cleanly into Azure SQL via `DbInitializer`.
 4. **Runtime ICU Globalization Hardening**:
    - Upgraded .NET 8 runtime to `mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled-extra` to supply ICU globalization libraries required by SQL Server collation.
    - Verified live `/health` returning HTTP 200 `Healthy`.
@@ -348,21 +347,21 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
    - Added automated Trivy vulnerability scanner in `ci.yml` scanning both .NET 8 Chiseled API and Angular 19 Nginx Alpine images for High/Critical CVEs before registry push.
 4. **24/7 Automated Availability Ping Web Tests**:
    - Authored `Microsoft.Insights/webtests` in [`infra/modules/appInsights.bicep`](file:///d:/Projects/VitalQ/infra/modules/appInsights.bicep) pinging web client every 5 minutes from Singapore, Dublin, and Virginia.
-5. **HIPAA & SOC2 Diagnostic Audit Settings**:
+5. **Key Vault Diagnostic Audit Logging**:
    - Added `Microsoft.Insights/diagnosticSettings` in [`infra/modules/keyVault.bicep`](file:///d:/Projects/VitalQ/infra/modules/keyVault.bicep) streaming `AuditEvent` and `AllMetrics` continuously to Log Analytics.
 
-### I. The 100% Complete Enterprise SDLC Roadmap & Architecture Blueprints
+### I. Enterprise SDLC Roadmap & DevSecOps Architecture
 
-To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without introducing cloud infrastructure costs ($0.00 extra cost), the following 5 engineering phases define the complete development roadmap:
+The following 5 engineering initiatives establish the automated testing, static analysis, database safety, and E2E verification gates in GitHub Actions:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                             100% ENTERPRISE SDLC COMPLETENESS ROADMAP                            │
+│                                 ENTERPRISE SDLC & DEVSECOPS GATES                                │
 ├───────────────────────┬─────────────────────────────────┬────────────────────────────────────────┤
 │ Phase                 │ Scope & Focus                   │ Tooling & Safety Guarantees            │
 ├───────────────────────┼─────────────────────────────────┼────────────────────────────────────────┤
 │ Phase 19 (Completed)  │ API Integration Test Suite      │ WebApplicationFactory, Real HTTP 429   │
-│ Phase 20 (Completed)  │ Automated Code Coverage Gate    │ Coverlet, Karma Lcov, 80%+ CI Threshold│
+│ Phase 20 (Completed)  │ Automated Code Coverage Gate    │ Coverlet, Karma Lcov, Summary Gate     │
 │ Phase 21 (Completed)  │ DevSecOps Static Analysis       │ GitHub CodeQL SAST (OWASP Top 10)      │
 │ Phase 22 (Completed)  │ Idempotent Zero-Data-Loss DB    │ EF Core Idempotent SQL, Schema Safety  │
 │ Phase 23 (Completed)  │ End-to-End Clinical Journey     │ Microsoft Playwright, Release v1.0.0   │
@@ -393,38 +392,29 @@ To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without intr
     - Probes `/health/live` liveness endpoint, asserting HTTP 200 OK.
     - Probes `/health` readiness endpoint, asserting HTTP 200 OK with database connection health check report.
     - Probes `GET /api/public/departments`, asserting HTTP 200 OK with active department list.
-* **Cost**: $0.00 (Executes completely in-memory during build/test).
 
 #### 2. Phase 20: Automated Code Coverage Quality Gate (Coverlet + Lcov + ReportGenerator)
 * **Status**: Completed on feature branch `feat/code-coverage-gate`.
-* **Objective**: Establish automated line and branch coverage gates in the GitHub Actions CI pipeline, preventing any code regression or untested business logic from merging into `main`.
-* **Technical Blueprint**:
+* **Objective**: Collect automated line and branch coverage metrics across backend and frontend in GitHub Actions CI, gating merges on upstream test and build status.
+* **Implementation**:
   - **Backend Coverage (.NET 8)**:
-    - Utilize `coverlet.collector` (already in `VitalQ.Tests.csproj`) with XPlat Code Coverage format.
-    - Command: `dotnet test --collect:"XPlat Code Coverage" --results-directory ./coverage`.
-    - Enforce line coverage and branch coverage thresholds (80%+ target) across `VitalQ.BusinessLogic` and `VitalQ.API`.
+    - Uses `coverlet.collector` in `VitalQ.Tests.csproj` with XPlat Code Coverage format (`dotnet test --collect:"XPlat Code Coverage" --results-directory ./coverage`).
   - **Frontend Coverage (Angular 19)**:
-    - Configure Karma (`karma.conf.js`) with `karma-coverage` reporter producing `lcov.info`.
-    - Command: `npm test -- --watch=false --code-coverage`.
+    - Uses Karma (`karma.conf.js`) with `karma-coverage` reporter producing `lcov.info` (`npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox --code-coverage`).
   - **Unified CI Reporting**:
-    - Add GitHub Actions step using `danielpalme/ReportGenerator-GitHub-Action` to generate a unified markdown coverage summary.
-    - Post coverage delta scorecard directly as a PR comment.
-    - Pipeline fails if overall test coverage drops below 80%.
-* **Cost**: $0.00 (Standard GitHub Actions compute).
+    - Uses `danielpalme/ReportGenerator-GitHub-Action` to combine backend Cobertura and frontend Lcov artifacts into a unified markdown summary written directly to `$GITHUB_STEP_SUMMARY` and verifies generated report artifacts.
 
 #### 3. Phase 21: DevSecOps Static Code Analysis (GitHub CodeQL SAST)
 * **Status**: Completed on feature branch `feat/devsecops-codeql`.
 * **Objective**: Automate continuous application security testing to detect and remediate vulnerabilities, injection flaws, and security weaknesses before deployment to Azure.
-* **Technical Blueprint**:
+* **Implementation**:
   - **Workflow**: Authored [`.github/workflows/codeql.yml`](file:///d:/Projects/VitalQ/.github/workflows/codeql.yml).
   - **Languages Analyzed**: `csharp` (.NET 8 Web API) and `javascript-typescript` (Angular 19 SPA).
   - **Scanning Scope**:
     - OWASP Top 10 vulnerabilities (SQL Injection, Cross-Site Scripting, Broken Authentication, Sensitive Data Exposure).
     - CWE/SANS Top 25 most dangerous software errors.
-    - Cryptographic key strength and JWT signing verification.
-    - Mass assignment and authorization bypass detection.
+    - Cryptographic key strength, path injection, and authorization checks.
   - **Quality Gate**: Blocks pull requests if any High or Critical severity security alert is detected.
-* **Cost**: $0.00 (Included free for all public GitHub repositories).
 
 #### 4. Phase 22: Safe Idempotent Database Evolution & Zero Data Loss Migration Strategy
 * **Status**: Completed on feature branch `feat/idempotent-db-migrations`.
@@ -457,21 +447,20 @@ To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without intr
     - Multi-Replica Startup Race Defense ([`DbInitializer.cs`](file:///d:/Projects/VitalQ/api/VitalQ.DataAccess/DbInitializer.cs)): Optimistic concurrency with `DbUpdateException` absorption preventing container crash-loops.
     - Zero Compiler Warning Quality Gate: Enforced `--warnaserror` across .NET solution builds in CI/CD pipelines.
     - Production Nginx HTTP Security Headers ([`web/nginx.conf`](file:///d:/Projects/VitalQ/web/nginx.conf)): Injected `Content-Security-Policy` (CSP), `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` (HSTS).
-    - Enforced 7 required GitHub Actions status checks, linear history, conversation resolution, and administrator compliance on `main`.
-* **Cost**: $0.00 (Native EF Core, GitHub Actions, and Azure capability).
+    - Enforced required GitHub Actions status checks, linear history, conversation resolution, and administrator compliance on `main`.
 
 #### 5. Phase 23: End-to-End Clinical Journey Testing (Microsoft Playwright)
-* **Status**: Completed on feature branch `feat/playwright-e2e-testing` (100% Enterprise SDLC Roadmap Completed).
-* **Objective**: Validate the complete real-time clinical workflow across multiple browser portals (Authentication Gate, Patient OPD Portal, Nurse Triage Desk, Doctor Consultation Room, Public Tracker, and HIPAA Session Isolation).
+* **Status**: Completed on feature branch `feat/playwright-e2e-testing`.
+* **Objective**: Validate clinical workflows across multiple browser portals (Authentication Gate, Patient OPD Portal, Nurse Triage Desk, Doctor Consultation Room, Public Tracker, and Session Isolation).
 * **Implementation Highlights**:
-  - **Tooling**: Microsoft Playwright (`@playwright/test`) running headless Chromium locally via deterministic SPA server ([`web/serve.js`](file:///d:/Projects/VitalQ/web/serve.js) and [`web/playwright.config.ts`](file:///d:/Projects/VitalQ/web/playwright.config.ts)) and in GitHub Actions CI/CD.
+  - **Tooling**: Microsoft Playwright (`@playwright/test`) running headless Chromium locally via an allowlist-secured SPA server ([`web/serve.js`](file:///d:/Projects/VitalQ/web/serve.js) and [`web/playwright.config.ts`](file:///d:/Projects/VitalQ/web/playwright.config.ts)) and in GitHub Actions CI/CD.
   - **Automated Multi-Role Clinical Journey Suite ([`web/e2e/clinical-journey.spec.ts`](file:///d:/Projects/VitalQ/web/e2e/clinical-journey.spec.ts))**:
     1. **Authentication Gate**: Verifies unauthenticated redirects across `/patient`, `/doctor`, `/nurse`, and `/admin/dashboard` routes to `/login`.
     2. **Patient Journey**: Verifies patient login, active consultation pass rendering (`CARD-261128-001`), department details, and wait queue state.
     3. **Nurse Triage Journey**: Verifies Nurse Triage Command Desk loading, station metrics synchronization, and pending triage intake rendering in desktop queue tables.
     4. **Doctor Chamber Journey**: Verifies physician chamber console rendering (`Room 201`), duty status indicator, and prioritized CTAS patient queue display.
     5. **Public Anonymous Slip Tracker**: Verifies instant token search and live status display at `/track`.
-    6. **Security & HIPAA Safeguards**: Verifies `sessionStorage` tab isolation (`vq_token` and `vq_user`) prior to authentication.
+    6. **Session Security Safeguards**: Verifies `sessionStorage` tab isolation (`vq_token` and `vq_user`) prior to authentication.
   - **CI/CD Stop-Gate Integration**:
     - Added `e2e-playwright` job to [`.github/workflows/ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml) and gated `coverage-gate` on all 5 upstream checks.
     - Enforced Playwright execution inside `verify-build-and-tests` pre-deployment gate in [`.github/workflows/cd.yml`](file:///d:/Projects/VitalQ/.github/workflows/cd.yml).
@@ -479,4 +468,3 @@ To achieve 100% Fortune-500 Enterprise SDLC completeness for VitalQ without intr
     - Restricted automatic NuGet/npm bot PRs (`open-pull-requests-limit: 0` with `version-update:semver-major` and TypeScript minor ignores) so `.NET 8 LTS` and `Angular 19 LTS` remain protected while Dependabot Alerts stay enabled in GitHub Security and `github-actions` stays updated automatically.
   - **Production Release (`v1.0.0`)**:
     - Consolidated all branches to `main`, merged all CI/CD and Playwright gates, and tagged official GitHub Release `v1.0.0`.
-* **Cost**: $0.00 (Headless Chromium on GitHub-hosted runners).
