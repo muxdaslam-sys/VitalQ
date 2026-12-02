@@ -49,7 +49,7 @@ VitalQ enforces a symmetrical 1:1 mapping between domain business logic services
 
 ### Core Clinical & Queue Engines
 - **CTAS Acuity Scoring**: Dynamically evaluates urgency (`Red` Base Weight `1000`, `Yellow` Base Weight `500` capped at `999`, `Green` Base Weight `100` capped at `499`) from SpO2, systolic BP, heart rate, temperature, and pain score, with nurse override support and audit reasons.
-- **Anti-Starvation Priority Aging (`AgingWorker`)**: Runs every 60 seconds (`BaseWeight + ElapsedWaitingMinutes * 2`). Routine `Green` tokens waiting >= 60 minutes auto-promote base weight from `100` to `500` while enforcing a strict ceiling of `999` below `Red` emergencies (`>= 1000`).
+- **Anti-Starvation Priority Aging (`AgingWorker`)**: Runs every 60 seconds (`BaseWeight + ElapsedWaitingMinutes * 2`), coordinated across scaled-out API replicas via an atomic Redis leader lock. Routine `Green` tokens waiting >= 60 minutes auto-promote base weight from `100` to `500` while enforcing a strict ceiling of `999` below `Red` emergencies (`>= 1000`).
 - **Atomic Token & Collision-Proof MRN Generators**: Direct ADO.NET SQL updates generate collision-free `DEPT-YYMMDD-NNN` queue tokens; length-aware sequential MRN generation (`MRN-000001`, scaling past `MRN-1000000` within `NVARCHAR(30)`) uses optimistic database collision retry loops.
 
 ---
