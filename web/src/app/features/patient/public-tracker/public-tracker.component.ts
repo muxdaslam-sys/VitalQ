@@ -23,6 +23,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
 import { BookingService } from '../../../core/services/booking.service';
 import { SignalRService } from '../../../core/services/signalr.service';
+import { COLD_START_MESSAGE, isColdStartError } from '../../../shared/utils/http-error.util';
 import { QueueToken } from '../../../shared/models/queue.model';
 
 @Component({
@@ -151,7 +152,11 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.token.set(null);
         this.isLoading.set(false);
-        this.errorMessage.set(err.error?.message || `No active token found matching "${tokenNumber}" for today.`);
+        this.errorMessage.set(
+          isColdStartError(err)
+            ? COLD_START_MESSAGE
+            : (err.error?.message || `No active token found matching "${tokenNumber}" for today.`)
+        );
         if (this.currentJoinedDoctorId) {
           this.signalR.leaveDoctorGroup(this.currentJoinedDoctorId);
           this.currentJoinedDoctorId = null;
