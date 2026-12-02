@@ -11,14 +11,17 @@
  * ============================================================================
  */
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { LoginRequest } from '../../../shared/models/auth.model';
 import { SelfRegisterRequest } from '../../../shared/models/patient.model';
 import { TeleportToBodyDirective } from '../../../shared/directives/teleport.directive';
+import { COLD_START_MESSAGE, isColdStartError } from '../../../shared/utils/http-error.util';
 
 @Component({
   selector: 'app-login',
@@ -34,6 +37,7 @@ export class LoginComponent implements OnInit {
   private auth = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
 
   //#endregion
 
@@ -47,6 +51,12 @@ export class LoginComponent implements OnInit {
 
   /** Inline error message if authentication fails */
   errorMessage = signal<string | null>(null);
+
+  /** True when the error banner represents a cold-start wakeup rather than bad credentials */
+  isColdStartNotice = signal(false);
+
+  /** True while the initial one-shot backend warmup request is in flight */
+  isServerWaking = signal(false);
 
   /** Toggle password plain text visibility */
   showPassword = signal(false);
@@ -86,7 +96,17 @@ export class LoginComponent implements OnInit {
       const returnUrl = this.route.snapshot.queryParams['returnUrl'];
       const target = returnUrl || this.auth.getRoleDefaultRoute(this.auth.userRole() || '');
       this.router.navigateByUrl(target);
+      return;
     }
+
+    // One-shot background warmup so API & serverless SQL begin resuming while the user types
+    this.isServerWaking.set(true);
+    this.auth.warmUpBackend()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isServerWaking.set(false))
+      )
+      .subscribe();
   }
 
   //#endregion
@@ -190,7 +210,11 @@ export class LoginComponent implements OnInit {
       },
       error: (err) => {
         this.registerLoading.set(false);
-        this.registerError.set(err.error?.message || 'Registration failed. Please check your details or visit the hospital reception counter.');
+        this.registerError.set(
+          isColdStartError(err)
+            ? COLD_START_MESSAGE
+            : (err.error?.message || 'Registration failed. Please check your details or visit the hospital reception counter.')
+        );
       }
     });
   }
@@ -207,6 +231,7 @@ export class LoginComponent implements OnInit {
 
     this.isLoading.set(true);
     this.errorMessage.set(null);
+    this.isColdStartNotice.set(false);
 
     this.auth.login(this.credentials).subscribe({
       next: (res) => {
@@ -221,7 +246,13 @@ export class LoginComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.errorMessage.set(err.error?.message || 'Authentication failed. Please verify your credentials or contact Clinical IT.');
+        if (isColdStartError(err)) {
+          this.isColdStartNotice.set(true);
+          this.errorMessage.set(COLD_START_MESSAGE);
+        } else {
+          this.isColdStartNotice.set(false);
+          this.errorMessage.set(err.error?.message || 'Authentication failed. Please verify your credentials or contact Clinical IT.');
+        }
       }
     });
   }

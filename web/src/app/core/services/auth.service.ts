@@ -102,6 +102,15 @@ export class AuthService {
   //#region 4. Authentication & Registration Operations
 
   /**
+   * Fires a single one-shot health request when the login page loads so the
+   * scale-to-zero API and serverless SQL database start waking up while the user types.
+   */
+  warmUpBackend(): Observable<unknown> {
+    const healthUrl = `${environment.apiUrl.replace(/\/api$/, '')}/health`;
+    return this.http.get(healthUrl).pipe(catchError(() => of(null)));
+  }
+
+  /**
    * Authenticates user credentials against the backend API.
    * Endpoint: POST /api/auth/login
    * Automatically sets local session and updates signals on success.

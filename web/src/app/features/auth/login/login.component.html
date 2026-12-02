@@ -139,15 +139,31 @@
         </p>
       </div>
 
-      <!-- Error Message Banner -->
+      <!-- Cold-Start Warmup Notice -->
+      @if (isServerWaking() && !errorMessage()) {
+        <div class="mb-5 p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-800 font-medium flex items-center gap-3">
+          <svg class="animate-spin w-4 h-4 text-teal-600 shrink-0" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <span>Waking up clinical server from sleep mode... You can enter your credentials now.</span>
+        </div>
+      }
+
+      <!-- Error / Cold-Start Message Banner -->
       @if (errorMessage()) {
-        <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-3 animate-shake">
-          <svg class="w-4 h-4 text-red-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div class="mb-6 p-4 rounded-xl border text-xs font-medium flex items-start gap-3"
+             [ngClass]="isColdStartNotice() ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-red-50 border-red-200 text-red-700 animate-shake'">
+          <svg class="w-4 h-4 mt-0.5 shrink-0"
+               [ngClass]="isColdStartNotice() ? 'text-amber-500' : 'text-red-500'"
+               fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
           <div class="flex-1">
-            <p class="font-bold text-red-800">Authentication Failed</p>
-            <p class="mt-0.5 text-red-600">{{ errorMessage() }}</p>
+            <p class="font-bold" [ngClass]="isColdStartNotice() ? 'text-amber-900' : 'text-red-800'">
+              {{ isColdStartNotice() ? 'Server Starting Up' : 'Authentication Failed' }}
+            </p>
+            <p class="mt-0.5" [ngClass]="isColdStartNotice() ? 'text-amber-700' : 'text-red-600'">{{ errorMessage() }}</p>
           </div>
         </div>
       }

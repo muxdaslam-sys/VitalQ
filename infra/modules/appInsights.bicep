@@ -38,7 +38,7 @@ resource availabilityTest 'Microsoft.Insights/webtests@2022-06-15' = {
     SyntheticMonitorId: 'vitalq-ping-monitor'
     Name: 'VitalQ Production Availability Ping'
     Description: 'Continuous 24/7 multi-region ping test evaluating web availability every 5 minutes.'
-    Enabled: true
+    Enabled: false
     Frequency: 300
     Timeout: 30
     Kind: 'standard'

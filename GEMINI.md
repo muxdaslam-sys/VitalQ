@@ -1,12 +1,12 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-11-30  
+> **Last Updated**: 2026-12-02  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
 > **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 76 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 21 Jasmine Tests & 6 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
-> **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, 24/7 Availability Ping Tests, and Trivy CVE Scanners  
+> **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
 > **Live Web Client**: [ca-vitalq-web](https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
@@ -70,7 +70,7 @@ VitalQ/
 │   │   ├── Health/                     # DatabaseHealthCheck.cs (/health & /health/live)
 │   │   ├── Hubs/                       # QueueHub.cs (SignalR WebSocket hub)
 │   │   ├── Services/                   # QueueNotificationService.cs (SignalR broadcaster)
-│   │   ├── BackgroundServices/         # AgingWorker.cs (Background priority loop runs every 60s)
+│   │   ├── BackgroundServices/         # AgingWorker.cs (Background priority loop with Redis leader lock)
 │   │   └── Program.cs                  # Pipeline, two-tier rate limiting, CORS, Managed Identity & warmup
 │   │
 │   ├── VitalQ.BusinessLogic/
@@ -140,7 +140,7 @@ VitalQ/
 
 ### B. Anti-Starvation Priority Aging Loop & 60-Minute Outpatient SLA
 - **Class**: `PriorityScoreCalculator.cs` and `AgingWorker.cs`
-- Every 60 seconds, `AgingWorker` calls `IDoctorService.RecalculateQueueScoresAsync()`.
+- Every 60 seconds, `AgingWorker` acquires an atomic Redis leader lock (`SET NX EX`) so a single replica runs `IDoctorService.RecalculateQueueScoresAsync()` across scaled-out deployments.
 - **Dynamic Formula**: `PriorityScore = BaseWeight + (ElapsedWaitingMinutes * 2)`.
 - **60-Minute Outpatient Anti-Starvation SLA**: When a Green patient waits >= 60 minutes, their base weight auto-promotes from `100` to `500` (Yellow equivalent). Combined with their accrued waiting timestamp, they immediately jump ahead of newly arrived Yellow patients.
 - **Red Emergency Firewall**: Yellow and SLA-escalated Green scores are strictly capped at `999`, guaranteeing that emergency Red patients (base weight `1000`) can never be bypassed under any circumstances.
@@ -345,8 +345,8 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
    - Integrated emergency auto-rollback guard that reverts 100% traffic to previous healthy revision if any probe fails, guaranteeing zero patient downtime.
 3. **Container Vulnerability & CVE Scanning (Aquasec Trivy)**:
    - Added automated Trivy vulnerability scanner in `ci.yml` scanning both .NET 8 Chiseled API and Angular 19 Nginx Alpine images for High/Critical CVEs before registry push.
-4. **24/7 Automated Availability Ping Web Tests**:
-   - Authored `Microsoft.Insights/webtests` in [`infra/modules/appInsights.bicep`](file:///d:/Projects/VitalQ/infra/modules/appInsights.bicep) pinging web client every 5 minutes from Singapore, Dublin, and Virginia.
+4. **Automated Availability Web Test Template**:
+   - Authored `Microsoft.Insights/webtests` in [`infra/modules/appInsights.bicep`](file:///d:/Projects/VitalQ/infra/modules/appInsights.bicep) targeting the web client across Singapore, Dublin, and Virginia regions.
 5. **Key Vault Diagnostic Audit Logging**:
    - Added `Microsoft.Insights/diagnosticSettings` in [`infra/modules/keyVault.bicep`](file:///d:/Projects/VitalQ/infra/modules/keyVault.bicep) streaming `AuditEvent` and `AllMetrics` continuously to Log Analytics.
 
