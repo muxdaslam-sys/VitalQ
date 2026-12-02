@@ -31,6 +31,12 @@ builder.Services.AddMemoryCache();
 var redisConnection = builder.Configuration.GetConnectionString("RedisConnection");
 if (!string.IsNullOrWhiteSpace(redisConnection))
 {
+    var redisConfig = StackExchange.Redis.ConfigurationOptions.Parse(redisConnection);
+    redisConfig.AbortOnConnectFail = false;
+
+    builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ =>
+        StackExchange.Redis.ConnectionMultiplexer.Connect(redisConfig));
+
     builder.Services.AddStackExchangeRedisCache(options =>
     {
         options.Configuration = redisConnection;
@@ -51,7 +57,6 @@ if (!string.IsNullOrWhiteSpace(appInsightsConnection))
     builder.Services.AddApplicationInsightsTelemetry(options =>
     {
         options.ConnectionString = appInsightsConnection;
-        options.EnableAdaptiveSampling = false; // Capture all clinical transactions without sampling loss
     });
 }
 
