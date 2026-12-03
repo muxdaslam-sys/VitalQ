@@ -61,9 +61,6 @@ export class LoginComponent implements OnInit {
   /** Toggle password plain text visibility */
   showPassword = signal(false);
 
-  /** Remember workstation/device session checkbox */
-  rememberStation = signal(true);
-
   /** Support & access help modal visibility */
   showSupportModal = signal(false);
 
@@ -112,6 +109,16 @@ export class LoginComponent implements OnInit {
   //#endregion
 
   //#region 4. UI Toggles & Safety Helpers
+
+  /**
+   * Clears any visible login error banner when the user starts editing credentials.
+   */
+  clearError(): void {
+    if (this.errorMessage()) {
+      this.errorMessage.set(null);
+      this.isColdStartNotice.set(false);
+    }
+  }
 
   /**
    * Toggles password masking.
