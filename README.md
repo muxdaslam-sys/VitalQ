@@ -100,7 +100,7 @@ Modular Azure Bicep templates provision and configure:
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           103 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           105 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
 | BACKEND xUNIT & INTEGRATION (76)   | FRONTEND JASMINE (21)   | PLAYWRIGHT E2E (6)      |
 | - Auth, Admin, Doctor, Nurse,      | - AuthService (4)       | - Auth RBAC Gate (1)    |
@@ -151,7 +151,7 @@ docker compose up --build
 # Backend: 76 xUnit unit, stress, and HTTP integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
-# Frontend: 21 Jasmine unit tests (headless Chrome)
+# Frontend: 23 Jasmine unit tests (headless Chrome)
 npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
 # End-to-End: 6 Microsoft Playwright clinical journey tests (Chromium)

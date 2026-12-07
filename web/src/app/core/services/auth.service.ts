@@ -148,18 +148,19 @@ export class AuthService {
    * Terminates the current session on both client and server.
    * Endpoint: POST /api/auth/logout
    */
-  logout(): Observable<any> {
+  logout(reason?: 'idle'): Observable<any> {
     // Teardown real-time WebSocket connection to prevent channel leakage on shared clinical workstations
     this.signalR.stopConnection();
+    const navigationExtras = reason ? { queryParams: { reason } } : undefined;
 
     return this.http.post(`${this.authUrl}/logout`, {}, { withCredentials: true }).pipe(
       tap(() => {
         this.clearSession();
-        this.router.navigate(['/login']);
+        this.router.navigate(['/login'], navigationExtras);
       }),
       catchError(() => {
         this.clearSession();
-        this.router.navigate(['/login']);
+        this.router.navigate(['/login'], navigationExtras);
         return of(null);
       })
     );

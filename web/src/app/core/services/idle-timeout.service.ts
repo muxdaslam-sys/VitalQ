@@ -88,7 +88,7 @@ export class IdleTimeoutService {
     if (this.auth.isAuthenticated()) {
       console.warn('[VitalQ Security] Workstation idle timeout reached (15m). Auto-locking session per HIPAA Section 164.312.');
       this.ngZone.run(() => {
-        this.auth.logout().subscribe();
+        this.auth.logout('idle').subscribe();
       });
     }
   }

@@ -94,6 +94,27 @@ export const routes: Routes = [
     ]
   },
 
-  // Wildcard fallback: Re-route unrecognized paths to login
-  { path: '**', redirectTo: 'login' }
+  // Access Denied (403)
+  {
+    path: 'unauthorized',
+    loadComponent: () => import('./shared/pages/error-page/error-page.component').then(m => m.ErrorPageComponent),
+    data: {
+      statusCode: '403',
+      title: 'Access Denied',
+      message: 'You do not have permission to open this clinical section. Please return to your assigned portal.',
+      showTrackLink: false
+    }
+  },
+
+  // Wildcard fallback: Dedicated 404 Page Not Found
+  {
+    path: '**',
+    loadComponent: () => import('./shared/pages/error-page/error-page.component').then(m => m.ErrorPageComponent),
+    data: {
+      statusCode: '404',
+      title: 'Page Not Found',
+      message: 'The page or clinic link you entered does not exist or may have moved.',
+      showTrackLink: true
+    }
+  }
 ];
