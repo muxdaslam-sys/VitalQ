@@ -35,8 +35,8 @@ export const authGuard = (allowedRoles: string[] = []): CanActivateFn => {
     // 2. Enforce role authorization
     const currentRole = auth.userRole();
     if (allowedRoles.length > 0 && currentRole && !allowedRoles.includes(currentRole)) {
-      // Reroute to their respective authorized home screen
-      return router.createUrlTree([auth.getRoleDefaultRoute(currentRole)]);
+      // Direct unauthorized role navigation to the 403 Access Denied page
+      return router.createUrlTree(['/unauthorized']);
     }
 
     // 3. User is authorized

@@ -139,6 +139,19 @@
         </p>
       </div>
 
+      <!-- Idle Auto-Lock Notice -->
+      @if (idleLockNotice() && !errorMessage()) {
+        <div class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs font-medium text-amber-800 flex items-start gap-3">
+          <svg class="w-4 h-4 text-amber-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div class="flex-1">
+            <p class="font-bold text-amber-900">Session Locked</p>
+            <p class="mt-0.5 text-amber-700">You were signed out automatically after 15 minutes of inactivity.</p>
+          </div>
+        </div>
+      }
+
       <!-- Error / Cold-Start Message Banner -->
       @if (errorMessage()) {
         <div class="mb-6 p-4 rounded-xl border text-xs font-medium flex items-start gap-3"

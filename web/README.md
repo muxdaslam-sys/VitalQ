@@ -48,7 +48,7 @@ This uses a multi-stage Dockerfile with Node.js 20 Alpine for compilation and Ng
 
 ## Running unit tests
 
-To execute the 21 Jasmine unit tests with headless Chrome via Karma, run:
+To execute the 23 Jasmine unit tests with headless Chrome via Karma, run:
 
 ```bash
 npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox

@@ -58,6 +58,9 @@ export class LoginComponent implements OnInit {
   /** True while the initial one-shot backend warmup request is in flight */
   isServerWaking = signal(false);
 
+  /** True when redirected to login after the 15-minute workstation idle timeout */
+  idleLockNotice = signal(false);
+
   /** Toggle password plain text visibility */
   showPassword = signal(false);
 
@@ -96,6 +99,10 @@ export class LoginComponent implements OnInit {
       return;
     }
 
+    if (this.route.snapshot.queryParams['reason'] === 'idle') {
+      this.idleLockNotice.set(true);
+    }
+
     // One-shot background warmup so API & serverless SQL begin resuming while the user types
     this.isServerWaking.set(true);
     this.auth.warmUpBackend()
@@ -117,6 +124,9 @@ export class LoginComponent implements OnInit {
     if (this.errorMessage()) {
       this.errorMessage.set(null);
       this.isColdStartNotice.set(false);
+    }
+    if (this.idleLockNotice()) {
+      this.idleLockNotice.set(false);
     }
   }
 
