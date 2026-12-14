@@ -42,6 +42,6 @@ describe('IdleTimeoutService', () => {
     // Advance time past 15 minutes (900,000 ms)
     tick(15 * 60 * 1000 + 100);
 
-    expect(mockAuth.logout).toHaveBeenCalled();
+    expect(mockAuth.logout).toHaveBeenCalledWith('idle');
   }));
 });
