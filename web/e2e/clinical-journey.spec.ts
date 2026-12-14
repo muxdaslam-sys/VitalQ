@@ -341,4 +341,32 @@ test.describe('VitalQ Multi-Role Clinical Queue Orchestration', () => {
     expect(user).toBeNull();
   });
 
+  test('7. Error Handling & Idle-Lock UX: 404 Page, 403 Guard & Session Lock Notice', async ({ page }) => {
+    // 1. Unknown route renders 404 Page Not Found
+    await page.goto('/non-existent-clinic-page');
+    await expect(page.locator('text=Error 404')).toBeVisible();
+    await expect(page.locator('text=Page Not Found')).toBeVisible();
+
+    // 2. Idle timeout query param displays Session Locked notice on /login
+    await page.goto('/login?reason=idle');
+    await expect(page.locator('text=Session Locked')).toBeVisible();
+
+    // 3. Authenticated Patient visiting /admin/dashboard renders 403 Access Denied
+    await page.evaluate((token) => {
+      sessionStorage.setItem('vq_token', token);
+      sessionStorage.setItem('vq_user', JSON.stringify({
+        id: 'patient-uuid-1234',
+        username: '9876543210',
+        fullName: 'John Doe',
+        role: 'Patient',
+        isActive: true
+      }));
+    }, MOCK_PATIENT_TOKEN);
+
+    await page.goto('/admin/dashboard');
+    await expect(page).toHaveURL(/.*unauthorized/);
+    await expect(page.locator('text=Error 403')).toBeVisible();
+    await expect(page.locator('text=Access Denied')).toBeVisible();
+  });
+
 });

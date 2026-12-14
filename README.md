@@ -96,20 +96,20 @@ Modular Azure Bicep templates provision and configure:
 
 ---
 
-## Automated Testing (`103 / 103` Passing)
+## Automated Testing (`109 / 109` Passing)
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           105 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           109 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
-| BACKEND xUNIT & INTEGRATION (76)   | FRONTEND JASMINE (21)   | PLAYWRIGHT E2E (6)      |
+| BACKEND xUNIT & INTEGRATION (76)   | FRONTEND JASMINE (26)   | PLAYWRIGHT E2E (7)      |
 | - Auth, Admin, Doctor, Nurse,      | - AuthService (4)       | - Auth RBAC Gate (1)    |
-|   Patient & Public Unit Tests      | - CompleteModal (4)     | - Patient Portal (1)    |
-| - WebApplicationFactory HTTP &     | - SkipModal (5)         | - Nurse Station (1)     |
-|   Rate-Limiting Integration Tests  | - ToastService (5)      | - Doctor Chamber (1)    |
-| - PriorityScore & MRN Algorithms   | - IdleTimeout (3)       | - Public Tracker (1)    |
-| - Concurrency & Scale Stress (4)   |                         | - Session Isolation (1) |
-| - DbInitializer & Health Check (4) |                         |                         |
+|   Patient & Public Unit Tests      | - AuthGuard (3)         | - Patient Portal (1)    |
+| - WebApplicationFactory HTTP &     | - ErrorPage (2)         | - Nurse Station (1)     |
+|   Rate-Limiting Integration Tests  | - CompleteModal (4)     | - Doctor Chamber (1)    |
+| - PriorityScore & MRN Algorithms   | - SkipModal (5)         | - Public Tracker (1)    |
+| - Concurrency & Scale Stress (4)   | - ToastService (5)      | - Session Isolation (1) |
+| - DbInitializer & Health Check (4) | - IdleTimeout (3)       | - 404/403 & Idle (1)    |
 +------------------------------------+-------------------------+-------------------------+
 ```
 
@@ -151,10 +151,10 @@ docker compose up --build
 # Backend: 76 xUnit unit, stress, and HTTP integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
-# Frontend: 23 Jasmine unit tests (headless Chrome)
+# Frontend: 26 Jasmine unit tests (headless Chrome)
 npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
-# End-to-End: 6 Microsoft Playwright clinical journey tests (Chromium)
+# End-to-End: 7 Microsoft Playwright clinical journey tests (Chromium)
 npm --prefix web run build && npm --prefix web run e2e
 ```
 

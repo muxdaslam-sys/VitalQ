@@ -48,7 +48,7 @@ This uses a multi-stage Dockerfile with Node.js 20 Alpine for compilation and Ng
 
 ## Running unit tests
 
-To execute the 23 Jasmine unit tests with headless Chrome via Karma, run:
+To execute the 26 Jasmine unit tests with headless Chrome via Karma, run:
 
 ```bash
 npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
@@ -56,7 +56,7 @@ npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
 ## Running end-to-end tests
 
-To execute the 6 Microsoft Playwright clinical journey tests (configured via [`playwright.config.ts`](playwright.config.ts) and [`serve.js`](serve.js)), build the bundle and run:
+To execute the 7 Microsoft Playwright clinical journey tests (configured via [`playwright.config.ts`](playwright.config.ts) and [`serve.js`](serve.js)), build the bundle and run:
 
 ```bash
 npm run build && npm run e2e

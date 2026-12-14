@@ -48,11 +48,11 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-minor"]
 
-  # 3. GitHub Actions Workflows
+  # 3. GitHub Actions Workflows (monthly to minimize PR noise)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       day: "monday"
       time: "06:00"
     open-pull-requests-limit: 3
