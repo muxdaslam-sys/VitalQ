@@ -12,13 +12,15 @@ VitalQ Web is built using **Angular 19 Standalone Components**, **Tailwind CSS**
 vitalq-web/src/app/
 │
 ├── core/                  # SINGLETON INFRASTRUCTURE (Always eager, imported once)
-│   ├── guards/            # Route security (authGuard with role checking)
+│   ├── guards/            # Route security (authGuard with /unauthorized 403 handling)
 │   ├── interceptors/      # HTTP middleware (jwtInterceptor with token refresh)
-│   └── services/          # Singleton business logic (Auth, Booking, Patient, SignalR, Toast)
+│   └── services/          # Singleton business logic (Auth, Booking, Patient, SignalR, Toast, IdleTimeout)
 │
-├── shared/                # REUSABLE CONTRACTS & DUMB COMPONENTS
+├── shared/                # REUSABLE CONTRACTS, ERROR PAGES & DUMB COMPONENTS
 │   ├── models/            # 1:1 Mirror of C# Backend DTOs & Domain Contracts
-│   └── components/        # Presentational UI (e.g., ToastContainerComponent)
+│   ├── components/        # Presentational UI (e.g., ToastContainerComponent)
+│   ├── pages/             # Standalone 403/404 status views (ErrorPageComponent)
+│   └── utils/             # Shared HTTP cold-start/timeout error detection helpers
 │
 └── features/              # DOMAIN MODULES (Role-based features)
     ├── auth/              # Login & authentication screen
@@ -34,7 +36,8 @@ vitalq-web/src/app/
 
 ### A. The Core Layer (`src/app/core/`)
 - Contains **only singleton services**, guards, and interceptors.
-- Exported via barrel `src/app/core/index.ts` (aliased as `@core`).
+- `authGuard` enforces JWT authentication (redirecting unauthenticated requests to `/login?returnUrl=...`) and directs logged-in users lacking role permissions to `/unauthorized` (403).
+- `IdleTimeoutService` locks inactive workstations after 15 minutes and redirects to `/login?reason=idle` with a Session Locked notice.
 - **Never** imports from `features/`.
 
 ### B. The Shared Layer (`src/app/shared/`)
@@ -46,6 +49,8 @@ vitalq-web/src/app/
   - `triage.model.ts`: `TriageRequest`, vitals assessment, search results.
   - Exported cleanly through `index.ts`.
 - **Components (`@shared/components`)**: Stateless, presentation-only components.
+- **Pages (`shared/pages/error-page`)**: Reusable `OnPush` `ErrorPageComponent` handling `/unauthorized` (403) and wildcard `**` (404) routes with role-aware return navigation.
+- **Utils (`shared/utils/http-error.util.ts`)**: Shared cold-start gateway timeout (`0`, `502`, `503`, `504`) detection for `/login` and `/track`.
 
 ### C. The Feature Layer (`src/app/features/`)
 - Grouped strictly by **Hospital Role**:

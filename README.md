@@ -1,7 +1,7 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
-[![Tests](https://img.shields.io/badge/Tests-103%2F103%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.0.0)
+[![Tests](https://img.shields.io/badge/Tests-109%2F109%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.1.0)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
 [![CodeQL](https://img.shields.io/badge/Security-CodeQL%20SAST-2088FF)](https://github.com/muxdaslam-sys/VitalQ/actions/workflows/codeql.yml)
@@ -68,7 +68,8 @@ VitalQ enforces a symmetrical 1:1 mapping between domain business logic services
 
 ## Security & Session Controls
 
-- **Tab-Isolated Sessions**: Access tokens and user metadata are stored in `sessionStorage` so credentials clear when the browser session ends, paired with a 15-minute client-side inactivity auto-lock (`IdleTimeoutService`).
+- **Tab-Isolated Sessions & Lock Notice**: Access tokens and user metadata are stored in `sessionStorage` so credentials clear when the browser session ends, paired with a 15-minute client-side inactivity auto-lock (`IdleTimeoutService`) that displays a Session Locked banner on `/login?reason=idle`.
+- **Dedicated Role & Route Error Handling**: `authGuard` directs authenticated users without required role permissions to a `403 Access Denied` view (`/unauthorized`), while unknown routes render a `404 Page Not Found` view (`**`) with role-aware return links. Cold-start gateway timeouts surface clear startup feedback on login and public tracking.
 - **Silent Token Rotation**: HttpOnly refresh token cookies paired with an RxJS `shareReplay` mutex prevent concurrent 401 refresh races.
 - **Two-Tier Native Rate Limiting**: Global sliding-window limiter (`100 req/min/IP`, bypassed for `/health`) plus strict fixed-window protection (`10 req/min/IP`) on `/api/auth/login`.
 - **Concurrency & Exception Hardening**: SQL Server `ROWVERSION` optimistic concurrency on token updates and a global exception handler preventing raw stack traces from leaking to clients.
@@ -82,7 +83,7 @@ VitalQ enforces a symmetrical 1:1 mapping between domain business logic services
 Modular Azure Bicep templates provision and configure:
 - **Azure Container Apps Environment**: Hosts external Web (`ca-vitalq-web`) and API (`ca-vitalq-api`) containers with `0-5` replica autoscaling, plus internal TCP-only Redis (`redis:alpine`).
 - **Azure SQL Serverless**: `GP_S_Gen5` (`0.5` - `1` vCore) with 60-minute auto-pause and Microsoft Entra authentication.
-- **Azure Key Vault & Observability**: Secret storage with Log Analytics `AuditEvent` diagnostics, Application Insights distributed tracing, 24/7 multi-region ping web tests, and 4 Azure Monitor metric alert rules (`5xx` spike, API memory, API CPU, and SQL CPU).
+- **Azure Key Vault & Observability**: Secret storage with Log Analytics `AuditEvent` diagnostics, Application Insights distributed tracing, availability web test templates, and 4 Azure Monitor metric alert rules (`5xx` spike, API memory, API CPU, and SQL CPU).
 
 ### CI/CD Quality Gates ([`.github/workflows/`](.github/workflows/))
 | Quality Gate | Tooling | Scope |

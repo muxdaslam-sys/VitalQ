@@ -1,6 +1,6 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-12-14  
+> **Last Updated**: 2026-12-16  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
 > **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 76 xUnit/Integration Tests)  
@@ -116,7 +116,7 @@ VitalQ/
     └── src/
         ├── app/
         │   ├── core/                   # Guards, Interceptors, Global Services
-        │   ├── shared/                 # Models, Directives, Toast System
+        │   ├── shared/                 # Models, Directives, Toast System, Error Pages (403/404), Utils
         │   └── features/
         │       ├── auth/               # /login - Dual-mode staff & patient login
         │       ├── patient/            # /patient - OPD dashboard, booking wizard, family, history
@@ -244,7 +244,7 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 6. **Clickable Links**: Reference all files with the `file:///` URI scheme using forward slashes (e.g. `[Program.cs](file:///d:/Projects/VitalQ/api/VitalQ.API/Program.cs)`).
 7. **Cloud & Containerization Scope**: Multi-stage Dockerfiles, Nginx configuration, Docker Compose, GitHub Actions CI/CD pipelines ([`ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml), [`cd.yml`](file:///d:/Projects/VitalQ/.github/workflows/cd.yml)), and declarative Azure Bicep IaC ([`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep)) are live and deployed on Azure Container Apps. Never hardcode secrets, private Key Vault URIs, or internal Azure resource identifiers inside tracked Markdown files.
 8. **Explain First & Await User Review**: Always provide a detailed explanation of proposed code or architecture changes first and allow the user to review before proceeding with execution.
-9. **Automatic Documentation Updates on Completion**: Automatically update master documentation and memory files (`GEMINI.md`, `PROJECT_STATE.md`, `README.md`) as soon as any task or phase completes without requiring separate user prompting.
+9. **Automatic Documentation Updates on Completion**: Automatically audit and update all repository Markdown files (`GEMINI.md`, `README.md`, `web/ARCHITECTURE.md`, `web/README.md`, and local `PROJECT_STATE.md`) - including top badges, release tags, folder trees, routes, features, and test scorecards - before closing any task or PR, while keeping internal billing or Azure configuration settings out of public docs.
 
 ---
 
