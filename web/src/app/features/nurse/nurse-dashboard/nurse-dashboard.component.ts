@@ -35,8 +35,10 @@ import { TriageModalComponent } from '../components/triage-modal/triage-modal.co
 import { DoctorQueueModalComponent } from '../components/doctor-queue-modal/doctor-queue-modal.component';
 import { PatientChartModalComponent } from '../components/patient-chart-modal/patient-chart-modal.component';
 import { EmergencyWalkinModalComponent } from '../components/emergency-walkin-modal/emergency-walkin-modal.component';
+import { CancelTokenModalComponent } from '../components/cancel-token-modal/cancel-token-modal.component';
 import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 import { TokenSlipComponent } from '../../../shared/components/token-slip/token-slip.component';
+import { formatDoctorName, formatRoomLabel, formatUtcTime, parseUtcTimestamp } from '../../../shared/utils/clinical-format.util';
 
 import { QueueToken } from '../../../shared/models/queue.model';
 import { TriageRequest, PatientSearchResult } from '../../../shared/models/triage.model';
@@ -57,6 +59,7 @@ import { PatientDetailResponse } from '../../../shared/models/admin.model';
     DoctorQueueModalComponent,
     PatientChartModalComponent,
     EmergencyWalkinModalComponent,
+    CancelTokenModalComponent,
     BrandLogoComponent,
     TokenSlipComponent
   ],
@@ -171,7 +174,13 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   activePatientChart = signal<PatientDetailResponse | null>(null);
   showWalkInModal = signal<boolean>(false);
   selectedPatientForIntake = signal<PatientSearchResult | null>(null);
+  cancelTargetToken = signal<QueueToken | null>(null);
+  isCancellingToken = signal<boolean>(false);
   printSlipToken = signal<QueueToken | null>(null);
+
+  readonly formatDoctorName = formatDoctorName;
+  readonly formatRoomLabel = formatRoomLabel;
+  readonly formatArrivalTime = formatUtcTime;
   // #endregion
 
   // #region 5. Lifecycle & SignalR Real-Time Sync
@@ -266,19 +275,24 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
     this.loadAllData(false);
   }
 
-  cancelToken(token: QueueToken, defaultReason?: string): void {
-    const defaultText = defaultReason || (token.status === 'Waiting' ? 'Transferred to Casualty / Emergency Ward' : 'Patient departed before vitals intake');
-    const reason = prompt(`Reason for cancelling or transferring token ${token.tokenNumber} (${token.patientName}):`, defaultText);
-    if (reason === null) {
-      return;
-    }
+  cancelToken(token: QueueToken): void {
+    this.cancelTargetToken.set(token);
+  }
 
+  confirmCancelToken(reason: string): void {
+    const token = this.cancelTargetToken();
+    if (!token || this.isCancellingToken()) return;
+
+    this.isCancellingToken.set(true);
     this.nurseService.cancelToken(token.id, reason).subscribe({
       next: () => {
+        this.isCancellingToken.set(false);
+        this.cancelTargetToken.set(null);
         this.toast.success(`Token ${token.tokenNumber} has been cancelled.`);
         this.loadAllData(false);
       },
       error: (err) => {
+        this.isCancellingToken.set(false);
         this.toast.error(err.error?.message || 'Failed to cancel token.');
       }
     });
@@ -287,7 +301,7 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   requeueFromDesk(token: QueueToken): void {
     this.nurseService.requeuePatient(token.id).subscribe({
       next: () => {
-        this.toast.success(`Patient ${token.patientName} (${token.tokenNumber}) restored to active line for Dr. ${token.doctorName}.`);
+        this.toast.success(`Patient ${token.patientName} (${token.tokenNumber}) restored to active line for ${formatDoctorName(token.doctorName)}.`);
         this.loadAllData(false);
       },
       error: (err) => {
@@ -356,7 +370,7 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
 
   getWaitTimeMinutes(bookedAtUtc: string): number {
     if (!bookedAtUtc) return 0;
-    const booked = new Date(bookedAtUtc).getTime();
+    const booked = parseUtcTimestamp(bookedAtUtc);
     const now = Date.now();
     return Math.max(0, Math.floor((now - booked) / 60000));
   }

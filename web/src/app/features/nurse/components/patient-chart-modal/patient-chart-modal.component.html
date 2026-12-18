@@ -71,7 +71,7 @@
                     <span class="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       {{ visit.tokenNumber }}
                     </span>
-                    <span class="font-bold text-slate-800">{{ visit.departmentName }} · Dr. {{ visit.doctorName }}</span>
+                    <span class="font-bold text-slate-800">{{ visit.departmentName }} · {{ formatDoctorName(visit.doctorName) }}</span>
                     @if (visit.triageLevel) {
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold"
                             [ngClass]="{

@@ -57,7 +57,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - name: Install Frontend Dependencies & Run Tests (28 Tests)
+      - name: Install Frontend Dependencies & Run Tests (32 Tests)
         run: |
           npm --prefix web ci
           npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox
