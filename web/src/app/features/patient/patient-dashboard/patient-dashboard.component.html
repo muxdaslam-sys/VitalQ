@@ -348,6 +348,11 @@
             </div>
           </div>
 
+          <!-- Dedicated Official Consultation Pass for Printing -->
+          <div class="hidden print:block">
+            <app-token-slip [token]="currentToken" />
+          </div>
+
         } @else {
 
           <!-- Empty State: No Active Appointments Today -->

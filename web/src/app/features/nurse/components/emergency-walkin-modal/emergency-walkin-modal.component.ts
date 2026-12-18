@@ -16,6 +16,7 @@ import { Component, Input, Output, EventEmitter, OnChanges, inject, signal, Chan
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TeleportToBodyDirective } from '../../../../shared/directives/teleport.directive';
+import { TokenSlipComponent } from '../../../../shared/components/token-slip/token-slip.component';
 import { AuthService } from '../../../../core/services/auth.service';
 import { NurseService } from '../../../../core/services/nurse.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -26,7 +27,7 @@ import { QueueToken } from '../../../../shared/models/queue.model';
 @Component({
   selector: 'app-emergency-walkin-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, TeleportToBodyDirective],
+  imports: [CommonModule, FormsModule, TeleportToBodyDirective, TokenSlipComponent],
   templateUrl: './emergency-walkin-modal.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
