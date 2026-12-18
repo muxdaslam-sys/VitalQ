@@ -15,6 +15,7 @@ import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from 
 import { CommonModule } from '@angular/common';
 import { TeleportToBodyDirective } from '../../../../shared/directives/teleport.directive';
 import { PatientDetailResponse } from '../../../../shared/models/admin.model';
+import { formatDoctorName } from '../../../../shared/utils/clinical-format.util';
 
 @Component({
   selector: 'app-patient-chart-modal',
@@ -29,6 +30,8 @@ export class PatientChartModalComponent {
 
   /** Emitted when modal backdrop or close button is clicked */
   @Output() close = new EventEmitter<void>();
+
+  readonly formatDoctorName = formatDoctorName;
 
   /**
    * Computes current integer age from ISO date-of-birth string.

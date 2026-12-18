@@ -84,9 +84,12 @@ public class DoctorService : IDoctorService
             .Select(t => new { t.Status, t.TokenNumber, t.CalledAtUtc, t.CompletedAtUtc })
             .ToListAsync();
 
+        var bookedTokens = tokensToday.Where(t => t.Status == "Booked").ToList();
         var completedTokens = tokensToday.Where(t => t.Status == "Completed").ToList();
         var waitingTokens = tokensToday.Where(t => t.Status == "Waiting").ToList();
         var skippedTokens = tokensToday.Where(t => t.Status == "Skipped").ToList();
+        var expiredTokens = tokensToday.Where(t => t.Status == "Expired").ToList();
+        var cancelledTokens = tokensToday.Where(t => t.Status == "Cancelled").ToList();
         var calledToken = tokensToday.FirstOrDefault(t => t.Status == "Called");
 
         // Calculate running average consultation minutes today if completed visits exist
@@ -110,9 +113,12 @@ public class DoctorService : IDoctorService
             DepartmentName = doctor.Department?.Name ?? string.Empty,
             Status = doctor.Status,
             TotalAssignedToday = tokensToday.Count,
+            BookedCount = bookedTokens.Count,
             CompletedToday = completedTokens.Count,
             WaitingCount = waitingTokens.Count,
             SkippedCount = skippedTokens.Count,
+            ExpiredCount = expiredTokens.Count,
+            CancelledCount = cancelledTokens.Count,
             AvgConsultationMinutes = avgDuration,
             CurrentCalledTokenNumber = calledToken?.TokenNumber
         };
@@ -170,7 +176,8 @@ public class DoctorService : IDoctorService
     #region 2. Live Consultation Queue & Summoning
 
     /// <summary>
-    /// Retrieves the live consultation queue for a doctor, partitioned into called, waiting, and skipped.
+    /// Retrieves today's consultation tokens for a doctor: called, waiting (priority-sorted),
+    /// skipped, booked (awaiting nurse triage), and expired/cancelled outcomes.
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetMyQueueAsync(Guid doctorId)
     {
@@ -186,7 +193,8 @@ public class DoctorService : IDoctorService
             .Include(t => t.TriageAssessment).ThenInclude(a => a!.NurseUser)
             .Where(t => t.DoctorId == doctorId &&
                         t.BookedAtUtc >= todayUtc && t.BookedAtUtc < tomorrowUtc &&
-                        (t.Status == "Called" || t.Status == "Waiting" || t.Status == "Skipped"))
+                        (t.Status == "Called" || t.Status == "Waiting" || t.Status == "Skipped" ||
+                         t.Status == "Booked" || t.Status == "Expired" || t.Status == "Cancelled"))
             .ToListAsync();
 
         // 1. Called patient (currently in room)
@@ -200,6 +208,15 @@ public class DoctorService : IDoctorService
 
         // 3. Skipped patients on hold
         var skipped = tokens.Where(t => t.Status == "Skipped").OrderBy(t => t.BookedAtUtc).ToList();
+
+        // 4. Booked patients awaiting nurse triage
+        var booked = tokens.Where(t => t.Status == "Booked").OrderBy(t => t.BookedAtUtc).ToList();
+
+        // 5. Expired / Cancelled outcomes from today
+        var closedOutcomes = tokens
+            .Where(t => t.Status == "Expired" || t.Status == "Cancelled")
+            .OrderByDescending(t => t.BookedAtUtc)
+            .ToList();
 
         var result = new List<QueueTokenResponse>();
 
@@ -218,6 +235,16 @@ public class DoctorService : IDoctorService
         foreach (var s in skipped)
         {
             result.Add(MapToResponse(s, 0, 0));
+        }
+
+        foreach (var b in booked)
+        {
+            result.Add(MapToResponse(b, 0, 0));
+        }
+
+        foreach (var o in closedOutcomes)
+        {
+            result.Add(MapToResponse(o, 0, 0));
         }
 
         return result;

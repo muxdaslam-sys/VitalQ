@@ -23,6 +23,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { DoctorQueueSummaryDto, EmergencyWalkInBookingRequest } from '../../../../shared/models/nurse.model';
 import { PatientSearchResult } from '../../../../shared/models/triage.model';
 import { QueueToken } from '../../../../shared/models/queue.model';
+import { formatDoctorName, formatRoomLabel } from '../../../../shared/utils/clinical-format.util';
 
 @Component({
   selector: 'app-emergency-walkin-modal',
@@ -46,7 +47,9 @@ export class EmergencyWalkinModalComponent implements OnChanges {
       this.existingPatientMatch.set(this.prefillPatient);
     }
     if (this.doctors && this.doctors.length > 0 && !this.walkInForm.doctorId) {
-      const availableDoc = this.doctors.find(d => d.status !== 'OnLeave');
+      const availableDoc =
+        this.doctors.find(d => d.status === 'Available') ||
+        this.doctors.find(d => d.status !== 'OnLeave');
       this.walkInForm.doctorId = availableDoc ? availableDoc.doctorId : this.doctors[0].doctorId;
     }
   }
@@ -68,6 +71,12 @@ export class EmergencyWalkinModalComponent implements OnChanges {
 
   /** Holds returning patient detected via phone lookup */
   existingPatientMatch = signal<PatientSearchResult | null>(null);
+
+  /** All family/patient records matching the entered mobile number */
+  matchingPatients = signal<PatientSearchResult[]>([]);
+
+  readonly formatDoctorName = formatDoctorName;
+  readonly formatRoomLabel = formatRoomLabel;
 
   /** Newly issued token to display confirmation state */
   successToken = signal<QueueToken | null>(null);
@@ -92,21 +101,30 @@ export class EmergencyWalkinModalComponent implements OnChanges {
       this.nurseService.searchPatients(phone).subscribe({
         next: (res: PatientSearchResult[]) => {
           if (res && res.length > 0) {
-            const match = res[0];
-            this.existingPatientMatch.set(match);
-            this.walkInForm.fullName = match.fullName;
-            this.walkInForm.gender = match.gender || 'Male';
-            if (match.dateOfBirth) {
-              this.walkInForm.dateOfBirth = match.dateOfBirth.split('T')[0];
-            }
+            this.matchingPatients.set(res);
+            this.selectMatchingPatient(res[0]);
           } else {
+            this.matchingPatients.set([]);
             this.existingPatientMatch.set(null);
           }
         },
-        error: () => this.existingPatientMatch.set(null)
+        error: () => {
+          this.matchingPatients.set([]);
+          this.existingPatientMatch.set(null);
+        }
       });
     } else {
+      this.matchingPatients.set([]);
       this.existingPatientMatch.set(null);
+    }
+  }
+
+  selectMatchingPatient(match: PatientSearchResult): void {
+    this.existingPatientMatch.set(match);
+    this.walkInForm.fullName = match.fullName;
+    this.walkInForm.gender = match.gender || 'Male';
+    if (match.dateOfBirth) {
+      this.walkInForm.dateOfBirth = match.dateOfBirth.split('T')[0];
     }
   }
 
@@ -127,8 +145,10 @@ export class EmergencyWalkinModalComponent implements OnChanges {
   }
 
   onSubmit(): void {
-    if (!this.walkInForm.fullName.trim() || !this.walkInForm.phoneNumber.trim() || !this.walkInForm.doctorId) {
-      this.toast.warning('Please complete patient name, phone number, and select a doctor.');
+    if (this.isSubmitting()) return;
+
+    if (!this.walkInForm.fullName.trim() || !this.walkInForm.phoneNumber.trim() || !this.walkInForm.dateOfBirth || !this.walkInForm.doctorId) {
+      this.toast.warning('Please complete patient name, phone number, date of birth, and doctor.');
       return;
     }
 

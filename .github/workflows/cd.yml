@@ -36,7 +36,7 @@ jobs:
           dotnet restore api/VitalQ.sln
           dotnet build api/VitalQ.sln --configuration Release --no-restore --warnaserror
 
-      - name: Run Backend Tests (76 Tests)
+      - name: Run Backend Tests (78 Tests)
         run: dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --configuration Release --no-build --verbosity normal
 
       - name: Install dotnet-ef CLI Tool (.NET 8)
@@ -57,7 +57,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - name: Install Frontend Dependencies & Run Tests (26 Tests)
+      - name: Install Frontend Dependencies & Run Tests (32 Tests)
         run: |
           npm --prefix web ci
           npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox

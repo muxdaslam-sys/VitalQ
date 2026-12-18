@@ -20,6 +20,7 @@ import { NurseService } from '../../../../core/services/nurse.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { QueueToken } from '../../../../shared/models/queue.model';
 import { TriageRequest } from '../../../../shared/models/triage.model';
+import { formatDoctorName } from '../../../../shared/utils/clinical-format.util';
 
 @Component({
   selector: 'app-triage-modal',
@@ -108,6 +109,17 @@ export class TriageModalComponent implements OnInit {
   onSubmit(): void {
     if (this.isSubmitting()) return;
 
+    if (
+      this.vitalsForm.spO2 == null ||
+      this.vitalsForm.systolicBp == null ||
+      this.vitalsForm.diastolicBp == null ||
+      this.vitalsForm.heartRate == null ||
+      this.vitalsForm.temperature == null
+    ) {
+      this.toast.warning('Please enter SpO2, Blood Pressure, Heart Rate, and Temperature before submitting.');
+      return;
+    }
+
     if (this.vitalsForm.isManualOverride) {
       if (!this.vitalsForm.overrideTriageLevel) {
         this.vitalsForm.overrideTriageLevel = this.effectiveLevel();
@@ -122,7 +134,7 @@ export class TriageModalComponent implements OnInit {
     this.nurseService.submitTriage(this.token.id, this.vitalsForm).subscribe({
       next: (updatedToken) => {
         this.isSubmitting.set(false);
-        this.toast.success(`Vitals recorded for ${this.token.tokenNumber}. Routed to Dr. ${this.token.doctorName}.`);
+        this.toast.success(`Vitals recorded for ${this.token.tokenNumber}. Routed to ${formatDoctorName(this.token.doctorName)}.`);
         this.saved.emit(updatedToken);
       },
       error: (err) => {

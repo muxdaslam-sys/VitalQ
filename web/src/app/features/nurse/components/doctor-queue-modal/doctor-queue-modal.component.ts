@@ -15,14 +15,16 @@
 import { Component, Input, Output, EventEmitter, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TeleportToBodyDirective } from '../../../../shared/directives/teleport.directive';
+import { CancelTokenModalComponent } from '../cancel-token-modal/cancel-token-modal.component';
 import { NurseService } from '../../../../core/services/nurse.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { DoctorDetailedQueueResponse } from '../../../../shared/models/nurse.model';
+import { formatDoctorName, formatRoomLabel } from '../../../../shared/utils/clinical-format.util';
 
 @Component({
   selector: 'app-doctor-queue-modal',
   standalone: true,
-  imports: [CommonModule, TeleportToBodyDirective],
+  imports: [CommonModule, TeleportToBodyDirective, CancelTokenModalComponent],
   templateUrl: './doctor-queue-modal.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -50,6 +52,12 @@ export class DoctorQueueModalComponent {
 
   /** ID of token currently expanded to view vitals accordion */
   expandedTokenId = signal<string | null>(null);
+
+  /** Target patient token awaiting cancellation / casualty transfer confirmation */
+  cancelTarget = signal<{ tokenId: string; tokenNumber: string; patientName: string } | null>(null);
+
+  readonly formatDoctorName = formatDoctorName;
+  readonly formatRoomLabel = formatRoomLabel;
 
   /**
    * Toggles vital signs accordion row visibility.
@@ -80,19 +88,24 @@ export class DoctorQueueModalComponent {
   }
 
   /**
-   * Cancels or transfers an active or skipped patient to Casualty / Emergency.
+   * Opens the in-app cancellation / casualty transfer modal for an active or skipped token.
    */
-  onCancel(tokenId: string, patientName: string): void {
+  onCancel(tokenId: string, tokenNumber: string, patientName: string): void {
     if (this.isCancelling()) return;
-    const reason = prompt(`Reason for cancelling or transferring ${patientName}:`, 'Transferred to Casualty / Emergency Ward');
-    if (reason === null) return;
+    this.cancelTarget.set({ tokenId, tokenNumber, patientName });
+  }
+
+  confirmCancel(reason: string): void {
+    const target = this.cancelTarget();
+    if (!target || this.isCancelling()) return;
 
     this.isCancelling.set(true);
-    this.nurseService.cancelToken(tokenId, reason).subscribe({
+    this.nurseService.cancelToken(target.tokenId, reason).subscribe({
       next: () => {
         this.isCancelling.set(false);
-        this.toast.success(`${patientName} removed from queue: ${reason}`);
-        this.patientCancelled.emit(tokenId);
+        this.cancelTarget.set(null);
+        this.toast.success(`${target.patientName} removed from queue: ${reason}`);
+        this.patientCancelled.emit(target.tokenId);
       },
       error: (err: any) => {
         this.isCancelling.set(false);

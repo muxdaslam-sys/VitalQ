@@ -65,9 +65,12 @@ export interface DoctorDashboardStats {
   departmentName: string;
   status: string; // 'Available' | 'Busy' | 'OnLeave'
   totalAssignedToday: number;
+  bookedCount?: number;
   completedToday: number;
   waitingCount: number;
   skippedCount: number;
+  expiredCount?: number;
+  cancelledCount?: number;
   avgConsultationMinutes: number;
   currentCalledTokenNumber?: string | null;
 }

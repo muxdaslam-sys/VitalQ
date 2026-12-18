@@ -16,11 +16,12 @@
       </div>
 
       <!-- Station Actions -->
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-end">
         <button 
+          type="button"
           (click)="loadAllData(true)" 
           [disabled]="isRefreshing()"
-          class="p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer border border-slate-200" 
+          class="min-h-[40px] px-3 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer border border-slate-200 flex items-center justify-center" 
           title="Refresh Station Data">
           <svg class="w-4 h-4" [class.animate-spin]="isRefreshing()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -28,19 +29,20 @@
         </button>
 
         <button 
+          type="button"
           (click)="openIntakeModal()" 
-          class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-md shadow-teal-600/20 transition flex items-center gap-2 cursor-pointer">
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          class="flex-1 sm:flex-initial min-h-[40px] px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          <span>+ Patient Intake</span>
+          <span>Patient Intake</span>
         </button>
 
         <!-- Sign Out Button -->
         <button 
           type="button"
           (click)="logout()"
-          class="text-xs font-bold text-slate-600 hover:text-rose-600 border border-slate-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer bg-white"
+          class="min-h-[40px] text-xs font-bold text-slate-600 hover:text-rose-600 border border-slate-200 px-3 py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer bg-white"
           title="Sign out of nursing station">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -101,7 +103,7 @@
             <div class="flex items-center gap-2 bg-white/95 backdrop-blur-sm border border-red-300 rounded-xl px-3 py-1.5 shadow-2xs text-xs">
               <span class="font-mono font-black text-red-600">{{ em.tokenNumber }}</span>
               <span class="font-semibold text-slate-800 truncate max-w-[120px]">{{ em.patientName }}</span>
-              <span class="text-slate-500 text-[11px]">&rarr; Dr. {{ em.doctorName }}</span>
+              <span class="text-slate-500 text-[11px]">&rarr; {{ formatDoctorName(em.doctorName) }}</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] font-bold"
                     [ngClass]="em.status === 'Called' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'">
                 {{ em.status }}
@@ -159,12 +161,12 @@
         <!-- Desk Segment Switcher & Table Search Filter -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <!-- Segment Control: Awaiting Vitals vs Skipped On Hold -->
-          <div class="inline-flex p-1 bg-slate-100 rounded-2xl border border-slate-200 shrink-0">
+          <div class="flex w-full sm:w-auto p-1 bg-slate-100 rounded-2xl border border-slate-200 shrink-0">
             <button 
               type="button"
               (click)="triageSegment.set('awaiting')"
               [class]="triageSegment() === 'awaiting' ? 'bg-white text-teal-800 shadow-sm font-bold' : 'text-slate-500 hover:text-slate-800 font-semibold'"
-              class="px-4 py-1.5 rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
+              class="flex-1 sm:flex-initial justify-center px-4 py-2 sm:py-1.5 rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
               <span>Awaiting Vitals</span>
               <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" [class]="triageSegment() === 'awaiting' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600'">
                 {{ pendingTriageCount() }}
@@ -174,7 +176,7 @@
               type="button"
               (click)="triageSegment.set('skipped')"
               [class]="triageSegment() === 'skipped' ? 'bg-white text-rose-800 shadow-sm font-bold' : 'text-slate-500 hover:text-slate-800 font-semibold'"
-              class="px-4 py-1.5 rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
+              class="flex-1 sm:flex-initial justify-center px-4 py-2 sm:py-1.5 rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
               <span>Skipped / On Hold</span>
               <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" [class]="triageSegment() === 'skipped' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-600'">
                 {{ skippedTokensCount() }}
@@ -219,61 +221,56 @@
                 <p class="font-bold text-slate-900 text-sm leading-snug break-words">{{ token.patientName }}</p>
                 <p class="text-xs text-slate-400 font-mono">{{ token.patientPhone }}</p>
                 <div class="pt-1 flex items-center gap-1.5 text-xs text-slate-600 flex-wrap">
-                  <span class="font-semibold text-slate-800">Dr. {{ token.doctorName }}</span>
+                  <span class="font-semibold text-slate-800">{{ formatDoctorName(token.doctorName) }}</span>
                   <span class="text-slate-300">·</span>
                   <span class="text-slate-500">{{ token.departmentName }}</span>
                 </div>
               </div>
-              <div class="pt-1 flex items-center flex-wrap gap-2">
+              <div class="pt-1.5 space-y-2">
                 @if (token.status === 'Booked') {
                   <button 
                     type="button"
                     (click)="openTriage(token)" 
-                    class="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    class="w-full min-h-[42px] py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                     </svg>
                     <span>Take Vitals</span>
-                  </button>
-                  <button 
-                    type="button"
-                    (click)="cancelToken(token)" 
-                    class="px-3 py-2 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                    title="Cancel Walk-In Token">
-                    Cancel
                   </button>
                 } @else if (token.status === 'Skipped') {
                   <button 
                     type="button"
                     (click)="requeueFromDesk(token)" 
-                    class="flex-1 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    class="w-full min-h-[42px] py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                     <span>Restore to Line</span>
                   </button>
+                }
+                <div class="grid grid-cols-3 gap-2">
+                  <button 
+                    type="button"
+                    (click)="printSlip(token)" 
+                    class="min-h-[38px] px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer text-center"
+                    title="Print Token Slip">
+                    Print
+                  </button>
+                  <button 
+                    type="button"
+                    (click)="openPatientChart(token.patientId)" 
+                    class="min-h-[38px] px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer text-center"
+                    title="View Medical Chart">
+                    Chart
+                  </button>
                   <button 
                     type="button"
                     (click)="cancelToken(token)" 
-                    class="px-3 py-2 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                    class="min-h-[38px] px-2.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 font-bold text-xs rounded-xl transition cursor-pointer text-center"
                     title="Cancel or transfer token">
                     Cancel
                   </button>
-                }
-                <button 
-                  type="button"
-                  (click)="printSlip(token)" 
-                  class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                  title="Print Token Slip">
-                  Print
-                </button>
-                <button 
-                  type="button"
-                  (click)="openPatientChart(token.patientId)" 
-                  class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                  title="View Medical Chart">
-                  Chart
-                </button>
+                </div>
               </div>
             </div>
           } @empty {
@@ -317,7 +314,7 @@
                     <p class="text-slate-400 text-[11px] font-medium font-mono">{{ token.patientPhone }}</p>
                   </td>
                   <td class="py-3.5 px-4">
-                    <p class="font-semibold text-slate-800 break-words">Dr. {{ token.doctorName }}</p>
+                    <p class="font-semibold text-slate-800 break-words">{{ formatDoctorName(token.doctorName) }}</p>
                     <p class="text-[11px] text-slate-400">{{ token.departmentName }}</p>
                   </td>
                   <td class="py-3.5 px-4 whitespace-nowrap">
@@ -329,52 +326,53 @@
                           }">
                       Waited {{ getWaitTimeMinutes(token.bookedAtUtc) }}m
                     </span>
-                    <span class="text-[11px] text-slate-400 font-mono block mt-0.5">{{ token.bookedAtUtc | date:'shortTime' }}</span>
+                    <span class="text-[11px] text-slate-400 font-mono block mt-0.5">{{ formatArrivalTime(token.bookedAtUtc) }}</span>
                   </td>
-                  <td class="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                    @if (token.status === 'Booked') {
+                  <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                      @if (token.status === 'Booked') {
+                        <button 
+                          type="button"
+                          (click)="openTriage(token)" 
+                          class="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                          </svg>
+                          <span>Take Vitals</span>
+                        </button>
+                      } @else if (token.status === 'Skipped') {
+                        <button 
+                          type="button"
+                          (click)="requeueFromDesk(token)" 
+                          class="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                          </svg>
+                          <span>Restore to Line</span>
+                        </button>
+                      }
                       <button 
-                        (click)="openTriage(token)" 
-                        class="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                        </svg>
-                        <span>Take Vitals</span>
+                        type="button"
+                        (click)="printSlip(token)" 
+                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
+                        title="Print Token Slip">
+                        Print
                       </button>
                       <button 
+                        type="button"
+                        (click)="openPatientChart(token.patientId)" 
+                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
+                        title="View Medical Chart">
+                        Chart
+                      </button>
+                      <button 
+                        type="button"
                         (click)="cancelToken(token)" 
-                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 font-bold rounded-xl transition cursor-pointer"
-                        title="Cancel Walk-In Token">
-                        Cancel
-                      </button>
-                    } @else if (token.status === 'Skipped') {
-                      <button 
-                        (click)="requeueFromDesk(token)" 
-                        class="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                        </svg>
-                        <span>Restore to Line</span>
-                      </button>
-                      <button 
-                        (click)="cancelToken(token)" 
-                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 font-bold rounded-xl transition cursor-pointer"
+                        class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 font-bold rounded-xl transition cursor-pointer"
                         title="Cancel or transfer token">
                         Cancel
                       </button>
-                    }
-                    <button 
-                      (click)="printSlip(token)" 
-                      class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
-                      title="Print Token Slip">
-                      Print
-                    </button>
-                    <button 
-                      (click)="openPatientChart(token.patientId)" 
-                      class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
-                      title="View Medical Chart">
-                      Chart
-                    </button>
+                    </div>
                   </td>
                 </tr>
               } @empty {
@@ -412,51 +410,61 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           @for (doc of doctors(); track doc.doctorId) {
             <div 
               (click)="openDoctorQueue(doc.doctorId)" 
-              class="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:border-teal-500 hover:shadow-md transition-all cursor-pointer space-y-3">
-              <div class="flex items-center justify-between">
-                <span 
-                  class="px-2.5 py-0.5 rounded-full text-[10px] font-bold"
-                  [ngClass]="doc.status === 'Available' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : doc.status === 'Busy' ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-700 border border-slate-200'">
-                  {{ doc.status === 'Available' ? 'Available in Clinic' : doc.status === 'Busy' ? 'On Break (Paused)' : doc.status }}
-                </span>
-                <span class="text-xs font-mono font-bold text-slate-400">Room {{ doc.roomNumber }}</span>
-              </div>
+              class="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:border-teal-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between h-full gap-4 group">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span 
+                    class="px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                    [ngClass]="doc.status === 'Available' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : doc.status === 'Busy' ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-700 border border-slate-200'">
+                    {{ doc.status === 'Available' ? 'Available in Clinic' : doc.status === 'Busy' ? 'On Break (Paused)' : doc.status }}
+                  </span>
+                  <span class="text-xs font-mono font-bold text-slate-400 shrink-0">{{ formatRoomLabel(doc.roomNumber) }}</span>
+                </div>
 
-              <div>
-                <h3 class="font-extrabold text-slate-900 text-base leading-tight">Dr. {{ doc.doctorName }}</h3>
-                <p class="text-xs text-slate-500 mt-0.5">{{ doc.specialization }}</p>
-              </div>
+                <div>
+                  <h3 class="font-extrabold text-slate-900 text-base leading-tight">{{ formatDoctorName(doc.doctorName) }}</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">{{ doc.specialization }}</p>
+                </div>
 
-              <!-- Active Room Status: Current Patient Inside -->
-              <div class="p-2.5 rounded-xl border flex items-center justify-between text-xs"
-                   [ngClass]="doc.currentCallingToken ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-100 text-slate-500'">
-                <div class="flex items-center gap-1.5 font-bold">
-                  @if (doc.currentCallingToken) {
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>In Chamber:</span>
-                    <span class="font-mono">{{ doc.currentCallingToken }}</span>
-                  } @else {
-                    <span class="w-2 h-2 rounded-full bg-slate-300"></span>
-                    <span>Chamber Empty</span>
-                  }
+                <!-- Active Room Status: Current Patient Inside -->
+                <div class="p-2.5 rounded-xl border flex items-center justify-between text-xs"
+                     [ngClass]="doc.currentCallingToken ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-100 text-slate-500'">
+                  <div class="flex items-center gap-1.5 font-bold min-w-0">
+                    @if (doc.currentCallingToken) {
+                      <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                      <span>In Chamber:</span>
+                      <span class="font-mono truncate">{{ doc.currentCallingToken }}</span>
+                    } @else {
+                      <span class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+                      <span>Chamber Empty</span>
+                    }
+                  </div>
                 </div>
               </div>
 
-              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span class="text-slate-400 font-medium">Waiting Queue:</span>
-                <div class="flex items-center gap-1.5">
-                  <span class="font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded-lg border border-teal-200/60 font-mono">
-                    {{ doc.waitingCount }} Waiting
-                  </span>
-                  @if (doc.skippedCount > 0) {
-                    <span class="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200 font-mono">
-                      {{ doc.skippedCount }} on Hold
+              <div class="pt-3 border-t border-slate-100 space-y-2.5">
+                <div class="flex items-center justify-between text-xs gap-2">
+                  <span class="text-slate-400 font-medium">Queue Load</span>
+                  <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                    <span class="font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded-lg border border-teal-200/60 font-mono">
+                      {{ doc.waitingCount }} Waiting
                     </span>
-                  }
+                    @if (doc.skippedCount > 0) {
+                      <span class="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200 font-mono">
+                        {{ doc.skippedCount }} Hold
+                      </span>
+                    }
+                  </div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-bold text-teal-700 group-hover:text-teal-800">
+                  <span>Inspect Live Room Queue</span>
+                  <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </div>
               </div>
             </div>
@@ -515,7 +523,7 @@
                     <span class="font-mono font-bold">{{ patient.activeTokenNumber }}</span>
                     <span>({{ patient.activeTokenStatus }})</span>
                     @if (patient.activeDoctorName) {
-                      <span class="text-slate-500">· Dr. {{ patient.activeDoctorName }}</span>
+                      <span class="text-slate-500">· {{ formatDoctorName(patient.activeDoctorName) }}</span>
                     }
                   </div>
                 }
@@ -524,7 +532,7 @@
                   <button 
                     type="button"
                     (click)="openIntakeModal(patient)" 
-                    class="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                    class="flex-1 min-h-[40px] py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
@@ -533,7 +541,7 @@
                   <button 
                     type="button"
                     (click)="openPatientChart(patient.patientId)" 
-                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer">
+                    class="min-h-[40px] px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer">
                     Chart
                   </button>
                 </div>
@@ -567,24 +575,28 @@
                           <span class="font-mono font-bold">{{ patient.activeTokenNumber }}</span>
                           <span>({{ patient.activeTokenStatus }})</span>
                           @if (patient.activeDoctorName) {
-                            <span class="text-slate-500">· Dr. {{ patient.activeDoctorName }}</span>
+                            <span class="text-slate-500">· {{ formatDoctorName(patient.activeDoctorName) }}</span>
                           }
                         </span>
                       } @else {
                         <span class="text-slate-400 text-xs">No active visit</span>
                       }
                     </td>
-                    <td class="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                      <button 
-                        (click)="openIntakeModal(patient)" 
-                        class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl transition cursor-pointer">
-                        Book Token
-                      </button>
-                      <button 
-                        (click)="openPatientChart(patient.patientId)" 
-                        class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer">
-                        View Chart
-                      </button>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center justify-end gap-2">
+                        <button 
+                          type="button"
+                          (click)="openIntakeModal(patient)" 
+                          class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl transition cursor-pointer">
+                          Book Token
+                        </button>
+                        <button 
+                          type="button"
+                          (click)="openPatientChart(patient.patientId)" 
+                          class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer">
+                          View Chart
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 }
@@ -593,7 +605,7 @@
           </div>
         } @else if (searchQuery().length >= 2 && !isSearching()) {
           <p class="text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-2xl border border-slate-200">
-            No patients found matching "{{ searchQuery() }}". Use "+ Patient Intake" to register them.
+            No patients found matching "{{ searchQuery() }}". Use "Patient Intake" to register them.
           </p>
         }
       </div>
@@ -635,6 +647,17 @@
       [prefillPatient]="selectedPatientForIntake()"
       (close)="showWalkInModal.set(false); selectedPatientForIntake.set(null)" 
       (booked)="loadAllData(false); showWalkInModal.set(false); selectedPatientForIntake.set(null)" />
+  }
+
+  <!-- Modal 5: Cancel / Casualty Transfer Confirmation -->
+  @if (cancelTargetToken(); as targetToken) {
+    <app-cancel-token-modal
+      [patientName]="targetToken.patientName"
+      [tokenNumber]="targetToken.tokenNumber"
+      [defaultReason]="targetToken.status === 'Skipped' ? 'Transferred to Casualty / Emergency Ward' : 'Patient departed before vitals intake'"
+      [isSubmitting]="isCancellingToken()"
+      (close)="cancelTargetToken.set(null)"
+      (confirm)="confirmCancelToken($event)" />
   }
 
   <!-- Print-Only Official Hospital Consultation Pass -->

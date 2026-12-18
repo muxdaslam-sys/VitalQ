@@ -20,7 +20,7 @@ vitalq-web/src/app/
 │   ├── models/            # 1:1 Mirror of C# Backend DTOs & Domain Contracts
 │   ├── components/        # Presentational UI (e.g., BrandLogoComponent, TokenSlipComponent, ToastContainerComponent)
 │   ├── pages/             # Standalone 403/404 status views (ErrorPageComponent)
-│   └── utils/             # Shared HTTP cold-start/timeout error detection helpers
+│   └── utils/             # Shared HTTP cold-start detection & clinical formatting/UTC helpers
 │
 └── features/              # DOMAIN MODULES (Role-based features)
     ├── auth/              # Login & authentication screen
@@ -50,7 +50,7 @@ vitalq-web/src/app/
   - Exported cleanly through `index.ts`.
 - **Components (`@shared/components`)**: Stateless, presentation-only components.
 - **Pages (`shared/pages/error-page`)**: Reusable `OnPush` `ErrorPageComponent` handling `/unauthorized` (403) and wildcard `**` (404) routes with role-aware return navigation.
-- **Utils (`shared/utils/http-error.util.ts`)**: Shared cold-start gateway timeout (`0`, `502`, `503`, `504`) detection for `/login` and `/track`.
+- **Utils (`shared/utils/`)**: `http-error.util.ts` for cold-start gateway timeout (`0`, `502`, `503`, `504`) detection across `/login` and `/track`, and `clinical-format.util.ts` for doctor/room label normalization (`Dr.`, `Room`) and UTC timestamp parsing.
 
 ### C. The Feature Layer (`src/app/features/`)
 - Grouped strictly by **Hospital Role**:
