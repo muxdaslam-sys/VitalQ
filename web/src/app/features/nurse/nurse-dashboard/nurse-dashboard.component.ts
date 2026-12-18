@@ -35,6 +35,7 @@ import { TriageModalComponent } from '../components/triage-modal/triage-modal.co
 import { DoctorQueueModalComponent } from '../components/doctor-queue-modal/doctor-queue-modal.component';
 import { PatientChartModalComponent } from '../components/patient-chart-modal/patient-chart-modal.component';
 import { EmergencyWalkinModalComponent } from '../components/emergency-walkin-modal/emergency-walkin-modal.component';
+import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 
 import { QueueToken } from '../../../shared/models/queue.model';
 import { TriageRequest, PatientSearchResult } from '../../../shared/models/triage.model';
@@ -54,7 +55,8 @@ import { PatientDetailResponse } from '../../../shared/models/admin.model';
     TriageModalComponent,
     DoctorQueueModalComponent,
     PatientChartModalComponent,
-    EmergencyWalkinModalComponent
+    EmergencyWalkinModalComponent,
+    BrandLogoComponent
   ],
   templateUrl: './nurse-dashboard.component.html',
   styleUrl: './nurse-dashboard.component.css',

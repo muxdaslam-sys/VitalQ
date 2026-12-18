@@ -22,11 +22,12 @@ import { LoginRequest } from '../../../shared/models/auth.model';
 import { SelfRegisterRequest } from '../../../shared/models/patient.model';
 import { TeleportToBodyDirective } from '../../../shared/directives/teleport.directive';
 import { COLD_START_MESSAGE, isColdStartError } from '../../../shared/utils/http-error.util';
+import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, TeleportToBodyDirective],
+  imports: [CommonModule, FormsModule, TeleportToBodyDirective, BrandLogoComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

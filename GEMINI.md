@@ -116,7 +116,7 @@ VitalQ/
     └── src/
         ├── app/
         │   ├── core/                   # Guards, Interceptors, Global Services
-        │   ├── shared/                 # Models, Directives, Toast System, Error Pages (403/404), Utils
+        │   ├── shared/                 # Models, Directives, Brand Logo, Toast System, Error Pages (403/404), Utils
         │   └── features/
         │       ├── auth/               # /login - Dual-mode staff & patient login
         │       ├── patient/            # /patient - OPD dashboard, booking wizard, family, history

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../../core/services/auth.service';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo.component';
 
 interface ErrorPageData {
   statusCode?: string;
@@ -14,7 +15,7 @@ interface ErrorPageData {
 @Component({
   selector: 'app-error-page',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, BrandLogoComponent],
   templateUrl: './error-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

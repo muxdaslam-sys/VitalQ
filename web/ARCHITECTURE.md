@@ -18,7 +18,7 @@ vitalq-web/src/app/
 │
 ├── shared/                # REUSABLE CONTRACTS, ERROR PAGES & DUMB COMPONENTS
 │   ├── models/            # 1:1 Mirror of C# Backend DTOs & Domain Contracts
-│   ├── components/        # Presentational UI (e.g., ToastContainerComponent)
+│   ├── components/        # Presentational UI (e.g., BrandLogoComponent, ToastContainerComponent)
 │   ├── pages/             # Standalone 403/404 status views (ErrorPageComponent)
 │   └── utils/             # Shared HTTP cold-start/timeout error detection helpers
 │
