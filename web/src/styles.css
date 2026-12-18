@@ -62,34 +62,60 @@
    PRINT STYLES: Official Hospital Consultation Slip & Thermal Passes
    ========================================================================== */
 @media print {
+  @page {
+    size: auto;
+    margin: 10mm;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+  }
+
+  html,
   body {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #0f172a !important;
   }
 
   body * {
     visibility: hidden;
   }
 
-  .printable-slip, .printable-slip * {
+  .printable-slip,
+  .printable-slip * {
     visibility: visible;
   }
 
   .printable-slip {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    max-width: 100%;
-    margin: 0;
-    padding: 12px;
-    border: 1px dashed #475569 !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    width: 84mm !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 12px !important;
+    border: 1.5px dashed #334155 !important;
     background: #ffffff !important;
     color: #0f172a !important;
     box-shadow: none !important;
-    border-radius: 8px !important;
-    font-size: 11px;
-    line-height: 1.4;
+    border-radius: 10px !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {

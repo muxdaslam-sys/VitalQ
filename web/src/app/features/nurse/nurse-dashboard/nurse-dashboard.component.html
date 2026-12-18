@@ -224,7 +224,7 @@
                   <span class="text-slate-500">{{ token.departmentName }}</span>
                 </div>
               </div>
-              <div class="pt-1 flex items-center gap-2">
+              <div class="pt-1 flex items-center flex-wrap gap-2">
                 @if (token.status === 'Booked') {
                   <button 
                     type="button"
@@ -260,6 +260,13 @@
                     Cancel
                   </button>
                 }
+                <button 
+                  type="button"
+                  (click)="printSlip(token)" 
+                  class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                  title="Print Token Slip">
+                  Print
+                </button>
                 <button 
                   type="button"
                   (click)="openPatientChart(token.patientId)" 
@@ -356,6 +363,12 @@
                         Cancel
                       </button>
                     }
+                    <button 
+                      (click)="printSlip(token)" 
+                      class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
+                      title="Print Token Slip">
+                      Print
+                    </button>
                     <button 
                       (click)="openPatientChart(token.patientId)" 
                       class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer"
@@ -622,5 +635,12 @@
       [prefillPatient]="selectedPatientForIntake()"
       (close)="showWalkInModal.set(false); selectedPatientForIntake.set(null)" 
       (booked)="loadAllData(false); showWalkInModal.set(false); selectedPatientForIntake.set(null)" />
+  }
+
+  <!-- Print-Only Official Hospital Consultation Pass -->
+  @if (printSlipToken(); as slipToken) {
+    <div class="hidden print:block">
+      <app-token-slip [token]="slipToken" />
+    </div>
   }
 </div>

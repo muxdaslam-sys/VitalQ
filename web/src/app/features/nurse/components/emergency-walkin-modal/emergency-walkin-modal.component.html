@@ -1,7 +1,7 @@
-<div teleportToBody class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-[100] p-4 sm:p-6 overflow-y-auto">
-  <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto animate-fadeIn max-h-[92vh] flex flex-col">
+<div teleportToBody class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-[100] p-4 sm:p-6 overflow-y-auto print:overflow-visible print:p-0 print:bg-transparent">
+  <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto animate-fadeIn max-h-[92vh] flex flex-col print:overflow-visible print:max-h-none print:shadow-none print:border-0">
     <!-- Header -->
-    <div class="px-6 py-4 text-white flex items-center justify-between transition-colors shrink-0"
+    <div class="px-6 py-4 text-white flex items-center justify-between transition-colors shrink-0 no-print"
          [ngClass]="walkInForm.isEmergencyCodeRed ? 'bg-red-600' : 'bg-amber-500'">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center text-base shrink-0">
@@ -177,47 +177,8 @@
           </div>
         </div>
 
-        <!-- Official Hospital Token Pass (Printer-Optimized) -->
-        <div class="printable-slip bg-slate-50 p-4 rounded-2xl border border-slate-200 max-w-xs mx-auto text-left space-y-2.5 shadow-2xs">
-          <div class="border-b border-dashed border-slate-300 pb-2 text-center">
-            <span class="font-black text-xs uppercase tracking-wider text-slate-900 block">VitalQ Hospital Clinic</span>
-            <span class="text-[10px] text-slate-500 block">Outpatient Consultation Pass</span>
-          </div>
-
-          <div class="text-center py-1">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Token Number</span>
-            <span class="text-3xl font-black text-teal-700 font-mono tracking-tight block">{{ successToken()?.tokenNumber }}</span>
-          </div>
-
-          <div class="space-y-1 text-xs border-t border-dashed border-slate-300 pt-2">
-            <div class="flex justify-between">
-              <span class="text-slate-500">Patient:</span>
-              <span class="font-bold text-slate-900 break-words">{{ successToken()?.patientName }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">Doctor:</span>
-              <span class="font-bold text-slate-900">Dr. {{ successToken()?.doctorName }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">Department:</span>
-              <span class="font-bold text-slate-800">{{ successToken()?.departmentName }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">Chamber:</span>
-              <span class="font-bold text-slate-800">Room {{ successToken()?.roomNumber }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">Issued:</span>
-              <span class="font-mono text-slate-600">{{ successToken()?.bookedAtUtc | date:'shortTime' }}</span>
-            </div>
-          </div>
-
-          @if (successToken()?.nextStepInstruction) {
-            <div class="bg-teal-50/80 border border-teal-200/80 p-2 rounded-xl text-center text-[10px] text-teal-900 font-medium">
-              {{ successToken()?.nextStepInstruction }}
-            </div>
-          }
-        </div>
+        <!-- Official Hospital Token Pass (Shared Slip Component) -->
+        <app-token-slip [token]="successToken()!" />
 
         <div class="flex items-center justify-center gap-2 pt-2 no-print">
           <button type="button" (click)="printSlip()" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-slate-200">

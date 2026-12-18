@@ -19,7 +19,7 @@
  * ============================================================================
  */
 
-import { Component, OnInit, OnDestroy, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ChangeDetectorRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -36,6 +36,7 @@ import { DoctorQueueModalComponent } from '../components/doctor-queue-modal/doct
 import { PatientChartModalComponent } from '../components/patient-chart-modal/patient-chart-modal.component';
 import { EmergencyWalkinModalComponent } from '../components/emergency-walkin-modal/emergency-walkin-modal.component';
 import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
+import { TokenSlipComponent } from '../../../shared/components/token-slip/token-slip.component';
 
 import { QueueToken } from '../../../shared/models/queue.model';
 import { TriageRequest, PatientSearchResult } from '../../../shared/models/triage.model';
@@ -56,7 +57,8 @@ import { PatientDetailResponse } from '../../../shared/models/admin.model';
     DoctorQueueModalComponent,
     PatientChartModalComponent,
     EmergencyWalkinModalComponent,
-    BrandLogoComponent
+    BrandLogoComponent,
+    TokenSlipComponent
   ],
   templateUrl: './nurse-dashboard.component.html',
   styleUrl: './nurse-dashboard.component.css',
@@ -69,6 +71,7 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   private signalR = inject(SignalRService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
 
   private subs = new Subscription();
   private searchSubject = new Subject<string>();
@@ -168,6 +171,7 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   activePatientChart = signal<PatientDetailResponse | null>(null);
   showWalkInModal = signal<boolean>(false);
   selectedPatientForIntake = signal<PatientSearchResult | null>(null);
+  printSlipToken = signal<QueueToken | null>(null);
   // #endregion
 
   // #region 5. Lifecycle & SignalR Real-Time Sync
@@ -329,8 +333,20 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   }
 
   openIntakeModal(patient?: PatientSearchResult): void {
+    this.printSlipToken.set(null);
     this.selectedPatientForIntake.set(patient || null);
     this.showWalkInModal.set(true);
+  }
+
+  printSlip(token: QueueToken): void {
+    this.printSlipToken.set(token);
+    this.cdr.detectChanges();
+    window.print();
+  }
+
+  @HostListener('window:afterprint')
+  onAfterPrint(): void {
+    this.printSlipToken.set(null);
   }
 
   onSearchInput(val: string): void {
