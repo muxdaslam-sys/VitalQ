@@ -1,7 +1,7 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
 [![Tests](https://img.shields.io/badge/Tests-117%2F117%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
-[![Release](https://img.shields.io/badge/Release-v1.1.1-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.1.1)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.2.0)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
 [![CodeQL](https://img.shields.io/badge/Security-CodeQL%20SAST-2088FF)](https://github.com/muxdaslam-sys/VitalQ/actions/workflows/codeql.yml)
