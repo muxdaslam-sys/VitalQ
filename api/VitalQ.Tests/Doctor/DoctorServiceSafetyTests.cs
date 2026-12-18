@@ -403,4 +403,60 @@ public class DoctorServiceSafetyTests
         var updated = await context.QueueTokens.FindAsync(token.Id);
         updated!.PriorityScore.Should().Be(140);
     }
+
+    [Fact]
+    public async Task GetDashboardStatsAsync_IncludesBookedExpiredAndCancelledCounts()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var now = DateTime.UtcNow;
+
+        context.QueueTokens.AddRange(
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-001", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Booked", BookedAtUtc = now, RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-002", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Waiting", PriorityScore = 500, BaseWeight = 500, BookedAtUtc = now, RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-003", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Expired", BookedAtUtc = now, RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-004", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Cancelled", BookedAtUtc = now, RowVersion = new byte[] { 1 } }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+
+        // Act
+        var stats = await service.GetDashboardStatsAsync(doctor.Id);
+
+        // Assert
+        stats.TotalAssignedToday.Should().Be(4);
+        stats.BookedCount.Should().Be(1);
+        stats.WaitingCount.Should().Be(1);
+        stats.ExpiredCount.Should().Be(1);
+        stats.CancelledCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetMyQueueAsync_IncludesBookedExpiredAndCancelledWithWaitingPositionIntact()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var now = DateTime.UtcNow;
+
+        context.QueueTokens.AddRange(
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-001", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Booked", BookedAtUtc = now, RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-002", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Waiting", PriorityScore = 500, BaseWeight = 500, BookedAtUtc = now, RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-003", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Expired", BookedAtUtc = now, ConsultationNotes = "[No-Show: Absent after 3 calls]", RowVersion = new byte[] { 1 } },
+            new QueueToken { Id = Guid.NewGuid(), TokenNumber = "CARD-004", PatientId = patient.Id, DepartmentId = dept.Id, DoctorId = doctor.Id, Status = "Completed", BookedAtUtc = now, RowVersion = new byte[] { 1 } }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+
+        // Act
+        var queue = (await service.GetMyQueueAsync(doctor.Id)).ToList();
+
+        // Assert
+        queue.Select(q => q.TokenNumber).Should().ContainInOrder("CARD-002", "CARD-001", "CARD-003");
+        queue.Should().NotContain(q => q.TokenNumber == "CARD-004");
+        queue.First(q => q.TokenNumber == "CARD-002").PatientsAhead.Should().Be(0);
+    }
 }

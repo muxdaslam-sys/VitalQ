@@ -79,11 +79,17 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   /** Temporarily held patients who missed their initial call */
   skippedQueue = signal<QueueToken[]>([]);
 
+  /** Newly booked patients awaiting nurse vitals triage */
+  bookedQueue = signal<QueueToken[]>([]);
+
+  /** Expired no-shows and cancelled/transferred tokens from today */
+  closedQueue = signal<QueueToken[]>([]);
+
   /** Consultations successfully completed and archived today */
   completedQueue = signal<QueueToken[]>([]);
 
-  /** Active navigation tab in the queue desk: 'waiting' | 'skipped' | 'completed' */
-  activeTab = signal<'waiting' | 'skipped' | 'completed'>('waiting');
+  /** Active navigation tab in the queue desk */
+  activeTab = signal<'waiting' | 'booked' | 'skipped' | 'completed' | 'closed'>('waiting');
 
   /** Screen-level loading indicator during initial data synchronization */
   isLoading = signal<boolean>(true);
@@ -244,6 +250,9 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
 
         const skipped = tokens.filter(t => t.status === 'Skipped');
         this.skippedQueue.set(skipped);
+
+        this.bookedQueue.set(tokens.filter(t => t.status === 'Booked'));
+        this.closedQueue.set(tokens.filter(t => t.status === 'Expired' || t.status === 'Cancelled'));
 
         this.isLoading.set(false);
 

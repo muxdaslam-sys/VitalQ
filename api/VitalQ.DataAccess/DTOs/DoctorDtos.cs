@@ -15,9 +15,12 @@ public class DoctorDashboardStatsDto
     public string DepartmentName { get; set; } = string.Empty;
     public string Status { get; set; } = "Available"; // "Available", "Busy", "OnLeave"
     public int TotalAssignedToday { get; set; }
+    public int BookedCount { get; set; }
     public int CompletedToday { get; set; }
     public int WaitingCount { get; set; }
     public int SkippedCount { get; set; }
+    public int ExpiredCount { get; set; }
+    public int CancelledCount { get; set; }
     public int AvgConsultationMinutes { get; set; }
     public string? CurrentCalledTokenNumber { get; set; }
 }

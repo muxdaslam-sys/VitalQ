@@ -1,6 +1,6 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
-[![Tests](https://img.shields.io/badge/Tests-111%2F111%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
+[![Tests](https://img.shields.io/badge/Tests-113%2F113%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
 [![Release](https://img.shields.io/badge/Release-v1.1.1-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.1.1)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
@@ -59,7 +59,7 @@ VitalQ enforces a symmetrical 1:1 mapping between domain business logic services
 | Clinical Role | Portal Route | Key Capabilities |
 | :--- | :--- | :--- |
 | **Hospital Administrator** | `/admin/dashboard` | Staff and doctor provisioning, room assignments, status toggling, directory search, and KPI overview. |
-| **Consulting Physician** | `/doctor` | Real-time CTAS priority queue, Web Audio chime summons, 3-strike absentee skip handling, longitudinal patient history drawer, and mandatory discharge notes. |
+| **Consulting Physician** | `/doctor` | Real-time CTAS priority queue, pending triage (`Booked`) visibility, Web Audio chime summons, 3-strike absentee skip handling, `Expired / Cancelled` shift audit tab, longitudinal patient history drawer, and mandatory discharge notes. |
 | **Triage Nurse** | `/nurse` | Station-filtered arrival queue, live CTAS vital sign calculation, emergency walk-in registration, and exclusive active token cancellation/transfer. |
 | **Patient & Dependents** | `/patient` | Live boarding-pass queue view, wait estimates, multi-slip switcher for family dependents, appointment booking, and visit history. |
 | **Public Token Tracker** | `/track` | Anonymous lookup by token number showing current queue position, floor/desk wayfinding, room number, and completed discharge summary. |
@@ -97,13 +97,13 @@ Modular Azure Bicep templates provision and configure:
 
 ---
 
-## Automated Testing (`111 / 111` Passing)
+## Automated Testing (`113 / 113` Passing)
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           111 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           113 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
-| BACKEND xUNIT & INTEGRATION (76)   | FRONTEND JASMINE (28)   | PLAYWRIGHT E2E (7)      |
+| BACKEND xUNIT & INTEGRATION (78)   | FRONTEND JASMINE (28)   | PLAYWRIGHT E2E (7)      |
 | - Auth, Admin, Doctor, Nurse,      | - AuthService (4)       | - Auth RBAC Gate (1)    |
 |   Patient & Public Unit Tests      | - AuthGuard (3)         | - Patient Portal (1)    |
 | - WebApplicationFactory HTTP &     | - ErrorPage (2)         | - Nurse Station (1)     |
@@ -150,7 +150,7 @@ docker compose up --build
 
 ### Execute Test Suites
 ```bash
-# Backend: 76 xUnit unit, stress, and HTTP integration tests
+# Backend: 78 xUnit unit, stress, and HTTP integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
 # Frontend: 28 Jasmine unit tests (headless Chrome)

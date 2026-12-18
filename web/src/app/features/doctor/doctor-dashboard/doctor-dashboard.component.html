@@ -82,10 +82,15 @@
   <!-- Shift Metrics Quick Bar -->
   <section class="bg-white border-b border-slate-200 px-6 py-3">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-4 overflow-x-auto text-xs">
-      <div class="flex items-center gap-6 text-slate-600 font-medium">
+      <div class="flex items-center gap-5 text-slate-600 font-medium whitespace-nowrap">
         <div class="flex items-center gap-2">
           <span class="text-slate-400">Total Today:</span>
-          <span class="font-bold text-slate-900">{{ dashboardStats()?.totalAssignedToday ?? (waitingQueue().length + completedQueue().length + skippedQueue().length) }}</span>
+          <span class="font-bold text-slate-900">{{ dashboardStats()?.totalAssignedToday ?? (waitingQueue().length + bookedQueue().length + completedQueue().length + skippedQueue().length + closedQueue().length + (currentCalled() ? 1 : 0)) }}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+          <span class="text-slate-400">In Triage:</span>
+          <span class="font-bold text-sky-700">{{ dashboardStats()?.bookedCount ?? bookedQueue().length }}</span>
         </div>
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-teal-500"></span>
@@ -94,13 +99,18 @@
         </div>
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-          <span class="text-slate-400">On Hold (Skipped):</span>
+          <span class="text-slate-400">On Hold:</span>
           <span class="font-bold text-amber-700">{{ skippedQueue().length }}</span>
         </div>
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
           <span class="text-slate-400">Completed:</span>
           <span class="font-bold text-emerald-700">{{ completedQueue().length }}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+          <span class="text-slate-400">Expired / Cancelled:</span>
+          <span class="font-bold text-rose-700">{{ closedQueue().length }}</span>
         </div>
       </div>
       <div class="text-slate-500 hidden sm:flex items-center gap-1.5">
@@ -284,27 +294,40 @@
       <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         
         <!-- Tab Navigation Bar -->
-        <div class="flex items-center justify-between border-b border-slate-200 px-6 pt-3 bg-slate-50/50">
-          <div class="flex items-center gap-4">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-6 pt-3 bg-slate-50/50">
+          <div class="flex items-center gap-4 overflow-x-auto whitespace-nowrap">
             
             <!-- Tab 1: Waiting Priority Queue -->
             <button 
               type="button"
               (click)="activeTab.set('waiting')"
-              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2"
+              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2 shrink-0"
               [ngClass]="activeTab() === 'waiting' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'">
-              <span>Waiting Priority Queue</span>
+              <span>Waiting Queue</span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold"
                     [ngClass]="activeTab() === 'waiting' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600'">
                 {{ waitingQueue().length }}
               </span>
             </button>
 
-            <!-- Tab 2: On-Hold / Skipped Queue -->
+            <!-- Tab 2: In Triage (Booked) -->
+            <button 
+              type="button"
+              (click)="activeTab.set('booked')"
+              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2 shrink-0"
+              [ngClass]="activeTab() === 'booked' ? 'border-sky-600 text-sky-800' : 'border-transparent text-slate-500 hover:text-slate-800'">
+              <span>In Triage (Booked)</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold"
+                    [ngClass]="activeTab() === 'booked' ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-600'">
+                {{ bookedQueue().length }}
+              </span>
+            </button>
+
+            <!-- Tab 3: On-Hold / Skipped Queue -->
             <button 
               type="button"
               (click)="activeTab.set('skipped')"
-              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2"
+              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2 shrink-0"
               [ngClass]="activeTab() === 'skipped' ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-500 hover:text-slate-800'">
               <span>On-Hold (Skipped)</span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold"
@@ -313,16 +336,29 @@
               </span>
             </button>
 
-            <!-- Tab 3: Completed Today -->
+            <!-- Tab 4: Completed Today -->
             <button 
               type="button"
               (click)="activeTab.set('completed')"
-              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2"
+              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2 shrink-0"
               [ngClass]="activeTab() === 'completed' ? 'border-emerald-600 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800'">
-              <span>Completed Today</span>
+              <span>Completed</span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold"
                     [ngClass]="activeTab() === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'">
                 {{ completedQueue().length }}
+              </span>
+            </button>
+
+            <!-- Tab 5: Expired / Cancelled -->
+            <button 
+              type="button"
+              (click)="activeTab.set('closed')"
+              class="pb-3 text-xs font-bold transition flex items-center gap-2 border-b-2 shrink-0"
+              [ngClass]="activeTab() === 'closed' ? 'border-rose-600 text-rose-800' : 'border-transparent text-slate-500 hover:text-slate-800'">
+              <span>Expired / Cancelled</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold"
+                    [ngClass]="activeTab() === 'closed' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-600'">
+                {{ closedQueue().length }}
               </span>
             </button>
           </div>
@@ -452,7 +488,41 @@
           </div>
         }
 
-        <!-- Tab 2: On-Hold / Skipped Queue Content -->
+        <!-- Tab 2: In Triage (Booked) Content -->
+        @if (activeTab() === 'booked') {
+          <div class="p-6">
+            @if (bookedQueue().length === 0) {
+              <div class="text-center py-12 text-slate-400">
+                <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+                <p class="text-sm font-semibold text-slate-600">No Patients Pending Nurse Triage</p>
+                <p class="text-xs text-slate-400 mt-1">All booked patients have completed vitals screening.</p>
+              </div>
+            } @else {
+              <div class="divide-y divide-slate-100">
+                @for (token of bookedQueue(); track token.id) {
+                  <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                    <div class="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0 flex-wrap">
+                      <span class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>
+                      <span class="font-mono font-bold text-slate-800 shrink-0">{{ token.tokenNumber }}</span>
+                      <span class="text-slate-800 font-semibold break-words">{{ token.patientName }}</span>
+                      <span class="text-xs text-slate-400 font-mono shrink-0">{{ token.patientPhone }}</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 text-xs text-slate-500 pl-4 sm:pl-0 shrink-0">
+                      <span>Booked {{ getWaitingMinutes(undefined, token.bookedAtUtc) }}m ago</span>
+                      <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 font-semibold text-[11px]">
+                        Awaiting Nurse Triage
+                      </span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <!-- Tab 3: On-Hold / Skipped Queue Content -->
         @if (activeTab() === 'skipped') {
           <div class="p-6">
             <!-- Educational Policy Note -->
@@ -557,6 +627,50 @@
                     @if (token.consultationNotes) {
                       <div class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 mt-1">
                         <span class="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Doctor Clinical Advice / Prescription:</span>
+                        <p class="italic text-slate-800">"{{ token.consultationNotes }}"</p>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <!-- Tab 5: Expired / Cancelled Outcomes Content -->
+        @if (activeTab() === 'closed') {
+          <div class="p-6">
+            @if (closedQueue().length === 0) {
+              <div class="text-center py-12 text-slate-400">
+                <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p class="text-sm font-semibold text-slate-600">No Expired or Cancelled Tokens Today</p>
+                <p class="text-xs text-slate-400 mt-1">No-shows, 60-minute hold expirations, and casualty transfers will appear here.</p>
+              </div>
+            } @else {
+              <div class="divide-y divide-slate-100">
+                @for (token of closedQueue(); track token.id) {
+                  <div class="py-3.5 space-y-1.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-sm">
+                      <div class="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0 flex-wrap">
+                        <span class="w-2 h-2 rounded-full shrink-0"
+                              [ngClass]="token.status === 'Expired' ? 'bg-rose-500' : 'bg-slate-400'"></span>
+                        <span class="font-mono font-bold text-slate-800 shrink-0">{{ token.tokenNumber }}</span>
+                        <span class="text-slate-800 font-semibold break-words">{{ token.patientName }}</span>
+                        <span class="text-xs text-slate-400 font-mono shrink-0">{{ token.patientPhone }}</span>
+                      </div>
+                      <div class="flex items-center gap-2.5 text-xs text-slate-500 pl-4 sm:pl-0 shrink-0">
+                        <span>Booked at {{ formatTime(token.bookedAtUtc) }}</span>
+                        <span class="px-2.5 py-0.5 rounded-md border font-semibold text-[11px]"
+                              [ngClass]="token.status === 'Expired' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200'">
+                          {{ token.status }}
+                        </span>
+                      </div>
+                    </div>
+                    @if (token.consultationNotes) {
+                      <div class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 mt-1">
+                        <span class="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Closure Reason / Audit Note:</span>
                         <p class="italic text-slate-800">"{{ token.consultationNotes }}"</p>
                       </div>
                     }
