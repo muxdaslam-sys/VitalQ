@@ -24,12 +24,13 @@ import { Subscription, timer } from 'rxjs';
 import { BookingService } from '../../../core/services/booking.service';
 import { SignalRService } from '../../../core/services/signalr.service';
 import { COLD_START_MESSAGE, isColdStartError } from '../../../shared/utils/http-error.util';
+import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 import { QueueToken } from '../../../shared/models/queue.model';
 
 @Component({
   selector: 'app-public-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, BrandLogoComponent],
   templateUrl: './public-tracker.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

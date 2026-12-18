@@ -21,11 +21,12 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastContainerComponent } from '../../../shared/components/toast-container/toast-container.component';
+import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 
 @Component({
   selector: 'app-patient-layout',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, ToastContainerComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, ToastContainerComponent, BrandLogoComponent],
   templateUrl: './patient-layout.component.html',
   styleUrl: './patient-layout.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

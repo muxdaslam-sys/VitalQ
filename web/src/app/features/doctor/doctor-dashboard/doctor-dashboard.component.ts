@@ -28,6 +28,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { CompleteConsultationModalComponent } from '../components/complete-consultation-modal/complete-consultation-modal.component';
 import { SkipPatientModalComponent } from '../components/skip-patient-modal/skip-patient-modal.component';
 import { PatientHistoryDrawerComponent } from '../components/patient-history-drawer/patient-history-drawer.component';
+import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 import { Doctor, QueueToken, DoctorDashboardStats } from '../../../shared/models/queue.model';
 import { TriageAssessment } from '../../../shared/models/triage.model';
 import { PatientVisitHistory } from '../../../shared/models/patient.model';
@@ -40,7 +41,8 @@ import { PatientVisitHistory } from '../../../shared/models/patient.model';
     FormsModule,
     CompleteConsultationModalComponent,
     SkipPatientModalComponent,
-    PatientHistoryDrawerComponent
+    PatientHistoryDrawerComponent,
+    BrandLogoComponent
   ],
   templateUrl: './doctor-dashboard.component.html',
   styleUrl: './doctor-dashboard.component.css',
