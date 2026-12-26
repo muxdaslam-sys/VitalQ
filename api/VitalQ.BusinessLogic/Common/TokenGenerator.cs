@@ -15,22 +15,30 @@ public static class TokenGenerator
     /// </summary>
     public static async Task<string> GenerateAsync(VitalQDbContext context, Guid departmentId, string departmentCode)
     {
+        var todayIndiaDate = ClinicTime.GetTodayIndiaDate();
+
         await using var cmd = context.Database.GetDbConnection().CreateCommand();
         
         cmd.CommandText = @"
             UPDATE Departments 
             SET LastTokenNumber = CASE 
-                    WHEN LastTokenDate = CAST(GETUTCDATE() AS DATE) THEN LastTokenNumber + 1 
+                    WHEN LastTokenDate = @todayIndiaDate THEN LastTokenNumber + 1 
                     ELSE 1 
                 END,
-                LastTokenDate = CAST(GETUTCDATE() AS DATE)
+                LastTokenDate = @todayIndiaDate
             OUTPUT INSERTED.LastTokenNumber 
             WHERE Id = @deptId";
 
-        var param = cmd.CreateParameter();
-        param.ParameterName = "@deptId";
-        param.Value = departmentId;
-        cmd.Parameters.Add(param);
+        var deptParam = cmd.CreateParameter();
+        deptParam.ParameterName = "@deptId";
+        deptParam.Value = departmentId;
+        cmd.Parameters.Add(deptParam);
+
+        var dateParam = cmd.CreateParameter();
+        dateParam.ParameterName = "@todayIndiaDate";
+        dateParam.DbType = DbType.Date;
+        dateParam.Value = todayIndiaDate;
+        cmd.Parameters.Add(dateParam);
 
         if (cmd.Connection!.State != ConnectionState.Open)
         {
@@ -44,7 +52,7 @@ public static class TokenGenerator
         }
 
         var nextNumber = Convert.ToInt32(scalarResult);
-        var dateStr = DateTime.UtcNow.ToString("yyMMdd");
+        var dateStr = todayIndiaDate.ToString("yyMMdd");
         var code = string.IsNullOrWhiteSpace(departmentCode) ? "GEN" : departmentCode.Trim().ToUpper();
 
         return $"{code}-{dateStr}-{nextNumber:D3}";

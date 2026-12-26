@@ -60,76 +60,104 @@ export class SignalRService {
   private activeTokenGroupIds = new Set<string>();
   private activeDoctorPublicGroupIds = new Set<string>();
   private activeUserGroupId: string | null = null;
+  private startPromise: Promise<void> | null = null;
+  private connectedToken: string | null = null;
+
+  private getCurrentToken(): string {
+    return sessionStorage.getItem('vq_token') || localStorage.getItem('vq_token') || '';
+  }
 
   /**
    * Initializes and starts the persistent WebSocket connection to the SignalR Hub.
-   * Transmits JWT bearer token via `accessTokenFactory` for group authorization.
+   * Deduplicates concurrent callers and reconnects cleanly if the auth token changes
+   * (e.g. navigating from anonymous /track to authenticated /doctor).
    */
   startConnection(): Promise<void> {
-    if (this.hubConnection && this.hubConnection.state === signalR.HubConnectionState.Connected) {
-      return Promise.resolve();
+    const currentToken = this.getCurrentToken();
+
+    // Reuse existing socket only if it was opened with the exact same token state
+    if (this.hubConnection && this.connectedToken === currentToken) {
+      if (this.hubConnection.state === signalR.HubConnectionState.Connected) {
+        return Promise.resolve();
+      }
+      if (this.startPromise) {
+        return this.startPromise;
+      }
     }
 
-    // DYNAMIC ACCESS TOKEN FACTORY (HIGH-RESILIENCY):
-    // Evaluating `sessionStorage.getItem('vq_token')` inside the callback lambda ensures
-    // that whenever SignalR reconnects after intermittent hospital Wi-Fi drops,
-    // it transmits the freshly rotated 60-minute JWT bearer token instead of a stale token.
-    this.hubConnection = new signalR.HubConnectionBuilder()
-      .withUrl(environment.signalrUrl, {
-        accessTokenFactory: () => sessionStorage.getItem('vq_token') || localStorage.getItem('vq_token') || ''
-      })
-      .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-      .configureLogging(signalR.LogLevel.Warning)
-      .build();
+    const oldConnection = this.hubConnection;
+    const stopOld = oldConnection && oldConnection.state !== signalR.HubConnectionState.Disconnected
+      ? oldConnection.stop().catch(() => {})
+      : Promise.resolve();
 
-    // Track live connection interruptions so the global banner can warn users immediately
-    this.hubConnection.onreconnecting(() => {
-      this.isConnected = false;
-      this.connectionState.set('reconnecting');
-    });
+    this.connectedToken = currentToken;
+    this.isConnected = false;
 
-    this.hubConnection.onclose(() => {
-      this.isConnected = false;
-      this.connectionState.set('disconnected');
-    });
+    this.startPromise = stopOld.then(() => {
+      // DYNAMIC ACCESS TOKEN FACTORY (HIGH-RESILIENCY):
+      // Evaluating `getCurrentToken()` inside the callback lambda ensures reconnects
+      // after Wi-Fi drops transmit the freshly rotated JWT instead of a stale token.
+      this.hubConnection = new signalR.HubConnectionBuilder()
+        .withUrl(environment.signalrUrl, {
+          accessTokenFactory: () => this.getCurrentToken()
+        })
+        .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+        .configureLogging(signalR.LogLevel.Warning)
+        .build();
 
-    // Automatically re-join active broadcast groups upon reconnection
-    this.hubConnection.onreconnected(async () => {
-      this.isConnected = true;
-      this.connectionState.set('connected');
-      if (this.activeDoctorGroupId) {
-        await this.joinDoctorGroup(this.activeDoctorGroupId);
-      }
-      if (this.isNurseStationGroupActive) {
-        await this.joinNurseStationGroup();
-      }
-      if (this.isAdminGroupActive) {
-        await this.joinAdminGroup();
-      }
-      for (const tokenId of this.activeTokenGroupIds) {
-        await this.joinTokenGroup(tokenId);
-      }
-      for (const doctorId of this.activeDoctorPublicGroupIds) {
-        await this.joinDoctorPublicGroup(doctorId);
-      }
-      if (this.activeUserGroupId) {
-        await this.joinUserGroup(this.activeUserGroupId);
-      }
-    });
+      // Track live connection interruptions so the global banner can warn users immediately
+      this.hubConnection.onreconnecting(() => {
+        this.isConnected = false;
+        this.connectionState.set('reconnecting');
+      });
 
-    this.registerServerEvents();
-
-    return this.hubConnection
-      .start()
-      .then(() => {
-        this.isConnected = true;
-        this.connectionState.set('connected');
-      })
-      .catch((err) => {
+      this.hubConnection.onclose(() => {
         this.isConnected = false;
         this.connectionState.set('disconnected');
-        console.warn('SignalR Connection Error:', err);
       });
+
+      // Automatically re-join active broadcast groups upon reconnection
+      this.hubConnection.onreconnected(async () => {
+        this.isConnected = true;
+        this.connectionState.set('connected');
+        if (this.activeDoctorGroupId) {
+          await this.joinDoctorGroup(this.activeDoctorGroupId);
+        }
+        if (this.isNurseStationGroupActive) {
+          await this.joinNurseStationGroup();
+        }
+        if (this.isAdminGroupActive) {
+          await this.joinAdminGroup();
+        }
+        for (const tokenId of this.activeTokenGroupIds) {
+          await this.joinTokenGroup(tokenId);
+        }
+        for (const doctorId of this.activeDoctorPublicGroupIds) {
+          await this.joinDoctorPublicGroup(doctorId);
+        }
+        if (this.activeUserGroupId) {
+          await this.joinUserGroup(this.activeUserGroupId);
+        }
+      });
+
+      this.registerServerEvents();
+
+      return this.hubConnection
+        .start()
+        .then(() => {
+          this.isConnected = true;
+          this.connectionState.set('connected');
+        })
+        .catch((err) => {
+          this.isConnected = false;
+          this.connectionState.set('disconnected');
+          console.warn('SignalR Connection Error:', err);
+        });
+    }).finally(() => {
+      this.startPromise = null;
+    });
+
+    return this.startPromise;
   }
 
   /**
@@ -142,6 +170,8 @@ export class SignalRService {
     this.activeTokenGroupIds.clear();
     this.activeDoctorPublicGroupIds.clear();
     this.activeUserGroupId = null;
+    this.connectedToken = null;
+    this.startPromise = null;
     if (this.hubConnection) {
       return this.hubConnection.stop().then(() => {
         this.isConnected = false;
