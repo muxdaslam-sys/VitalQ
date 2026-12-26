@@ -24,6 +24,7 @@ import { Subscription, timer } from 'rxjs';
 import { BookingService } from '../../../core/services/booking.service';
 import { SignalRService } from '../../../core/services/signalr.service';
 import { COLD_START_MESSAGE, isColdStartError } from '../../../shared/utils/http-error.util';
+import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
 import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
 import { QueueToken } from '../../../shared/models/queue.model';
 
@@ -141,13 +142,13 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
         this.currentJoinedTokenId = data.id;
         this.signalR.joinTokenGroup(data.id);
 
-        // Join the doctor group so we get queue movement notifications
+        // Join the privacy-safe public doctor ping group so we get queue movement notifications
         if (this.currentJoinedDoctorId && this.currentJoinedDoctorId !== data.doctorId) {
-          this.signalR.leaveDoctorGroup(this.currentJoinedDoctorId);
+          this.signalR.leaveDoctorPublicGroup(this.currentJoinedDoctorId);
         }
         if (data.doctorId) {
           this.currentJoinedDoctorId = data.doctorId;
-          this.signalR.joinDoctorGroup(data.doctorId);
+          this.signalR.joinDoctorPublicGroup(data.doctorId);
         }
       },
       error: (err) => {
@@ -159,7 +160,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
             : (err.error?.message || `No active token found matching "${tokenNumber}" for today.`)
         );
         if (this.currentJoinedDoctorId) {
-          this.signalR.leaveDoctorGroup(this.currentJoinedDoctorId);
+          this.signalR.leaveDoctorPublicGroup(this.currentJoinedDoctorId);
           this.currentJoinedDoctorId = null;
         }
         if (this.currentJoinedTokenId) {
@@ -194,7 +195,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
         this.signalR.joinTokenGroup(this.token()!.id);
         if (this.token()!.doctorId) {
           this.currentJoinedDoctorId = this.token()!.doctorId;
-          this.signalR.joinDoctorGroup(this.token()!.doctorId);
+          this.signalR.joinDoctorPublicGroup(this.token()!.doctorId);
         }
       }
 
@@ -239,32 +240,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
   private checkIfCalled(t: QueueToken): void {
     if (t.status === 'Called' && !this.hasCalledAlerted()) {
       this.hasCalledAlerted.set(true);
-      this.playChime();
-    }
-  }
-
-  /**
-   * Generates a modern dual-tone hospital chime using Web Audio API.
-   * Runs natively in browser without requiring external audio asset files.
-   */
-  private playChime(): void {
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
-      osc.frequency.setValueAtTime(880.00, audioCtx.currentTime + 0.2); // A5
-      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.9);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.9);
-      setTimeout(() => { try { audioCtx.close(); } catch {} }, 1000);
-    } catch {
-      // Audio autoplay gracefully handled
+      playHospitalChime('call');
     }
   }
 

@@ -75,8 +75,7 @@ public class DoctorService : IDoctorService
             throw new KeyNotFoundException($"Doctor with ID {doctorId} was not found.");
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var tokensToday = await _context.QueueTokens
             .AsNoTracking()
@@ -181,8 +180,7 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetMyQueueAsync(Guid doctorId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var tokens = await _context.QueueTokens
             .AsNoTracking()
@@ -255,8 +253,7 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<QueueTokenResponse?> GetCurrentCalledPatientAsync(Guid doctorId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var token = await _context.QueueTokens
             .AsNoTracking()
@@ -312,8 +309,7 @@ public class DoctorService : IDoctorService
             throw new InvalidOperationException($"Cannot summon patients while duty status is '{statusLabel}'. Please switch status to 'Available in Clinic' to resume consultations.");
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         // CLINICAL SAFETY GUARD:
         // A doctor cannot summon a new patient while a patient is currently in the room.
@@ -490,8 +486,7 @@ public class DoctorService : IDoctorService
             throw new InvalidOperationException($"Cannot requeue a patient with status '{token.Status}'. Must be 'Skipped'.");
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
         var now = DateTime.UtcNow;
 
         // Fetch all currently waiting patients for this doctor ordered by PriorityScore DESC
@@ -632,8 +627,7 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetCompletedHistoryTodayAsync(Guid doctorId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var tokens = await _context.QueueTokens
             .AsNoTracking()
@@ -694,8 +688,7 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<bool> RecalculateQueueScoresAsync()
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var waitingTokens = await _context.QueueTokens
             .Where(t => t.Status == "Waiting" && t.BookedAtUtc >= todayUtc && t.BookedAtUtc < tomorrowUtc && t.TriagedAtUtc.HasValue)
@@ -745,7 +738,7 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<int> ExpireStaleTokensAsync()
     {
-        var todayUtc = DateTime.UtcNow.Date;
+        var (todayUtc, _) = ClinicTime.GetTodayUtcRange();
         var now = DateTime.UtcNow;
         var holdThreshold = now.AddMinutes(-60);
 

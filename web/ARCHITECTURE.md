@@ -20,7 +20,7 @@ vitalq-web/src/app/
 │   ├── models/            # 1:1 Mirror of C# Backend DTOs & Domain Contracts
 │   ├── components/        # Presentational UI (BrandLogoComponent, TokenSlipComponent, ToastContainerComponent, ConnectionStatusOverlayComponent)
 │   ├── pages/             # Standalone 403/404 status views (ErrorPageComponent)
-│   └── utils/             # Shared HTTP cold-start detection & clinical formatting/UTC helpers
+│   └── utils/             # Shared HTTP cold-start, clinical formatting/UTC & hospital chime helpers
 │
 └── features/              # DOMAIN MODULES (Role-based features)
     ├── auth/              # Login & authentication screen

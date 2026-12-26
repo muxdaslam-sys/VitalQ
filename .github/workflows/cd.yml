@@ -36,7 +36,7 @@ jobs:
           dotnet restore api/VitalQ.sln
           dotnet build api/VitalQ.sln --configuration Release --no-restore --warnaserror
 
-      - name: Run Backend Tests (82 Tests)
+      - name: Run Backend Tests (84 Tests)
         run: dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --configuration Release --no-build --verbosity normal
 
       - name: Install dotnet-ef CLI Tool (.NET 8)

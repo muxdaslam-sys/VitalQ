@@ -33,6 +33,7 @@ import { Doctor, QueueToken, DoctorDashboardStats } from '../../../shared/models
 import { TriageAssessment } from '../../../shared/models/triage.model';
 import { PatientVisitHistory } from '../../../shared/models/patient.model';
 import { formatDoctorName, formatRoomLabel, formatUtcTime, parseUtcTimestamp } from '../../../shared/utils/clinical-format.util';
+import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
 
 @Component({
   selector: 'app-doctor-dashboard',
@@ -513,7 +514,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
       next: (token) => {
         this.isActionLoading.set(false);
         this.currentCalled.set(token);
-        this.playMelodicChime();
+        playHospitalChime('call');
         this.toast.success(`Patient ${token.tokenNumber} (${token.patientName}) called into ${formatRoomLabel(profile.roomNumber)}!`);
         this.fetchQueueAndStats(profile.id);
       },
@@ -535,7 +536,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     this.doctorService.summonPatient(current.id).subscribe({
       next: () => {
         this.isActionLoading.set(false);
-        this.playMelodicChime();
+        playHospitalChime('recall');
         this.toast.info(`Re-broadcasted chime & screen alert for ${current.tokenNumber} (${current.patientName}).`);
       },
       error: (err: any) => {
@@ -772,41 +773,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
 
   // #endregion
 
-  // #region 15. Native Web Audio Chime Synthesizer
-
-  /**
-   * Generates a modern dual-tone hospital chime using the browser's native Web Audio API.
-   * Rings a pure D5 (587.33 Hz) followed smoothly by A5 (880.00 Hz) with an exponential decay.
-   * Zero external MP3/WAV assets required.
-   */
-  private playMelodicChime(): void {
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.18);
-
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.85);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      osc.stop(ctx.currentTime + 0.85);
-      setTimeout(() => { try { ctx.close(); } catch {} }, 1000);
-    } catch {
-      // Audio autoplay gracefully handled if browser policy restricts audio context
-    }
-  }
-
-  // #endregion
-
-  // #region 16. Presentation & Badge Formatting Utilities
+  // #region 15. Presentation & Badge Formatting Utilities
 
   getTriageBadgeClass(level?: string): string {
     switch (level) {

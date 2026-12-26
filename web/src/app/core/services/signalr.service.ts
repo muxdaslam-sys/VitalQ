@@ -58,6 +58,7 @@ export class SignalRService {
   private isNurseStationGroupActive = false;
   private isAdminGroupActive = false;
   private activeTokenGroupIds = new Set<string>();
+  private activeDoctorPublicGroupIds = new Set<string>();
   private activeUserGroupId: string | null = null;
 
   /**
@@ -108,6 +109,9 @@ export class SignalRService {
       for (const tokenId of this.activeTokenGroupIds) {
         await this.joinTokenGroup(tokenId);
       }
+      for (const doctorId of this.activeDoctorPublicGroupIds) {
+        await this.joinDoctorPublicGroup(doctorId);
+      }
       if (this.activeUserGroupId) {
         await this.joinUserGroup(this.activeUserGroupId);
       }
@@ -136,6 +140,7 @@ export class SignalRService {
     this.isNurseStationGroupActive = false;
     this.isAdminGroupActive = false;
     this.activeTokenGroupIds.clear();
+    this.activeDoctorPublicGroupIds.clear();
     this.activeUserGroupId = null;
     if (this.hubConnection) {
       return this.hubConnection.stop().then(() => {
@@ -164,6 +169,24 @@ export class SignalRService {
     this.activeDoctorGroupId = null;
     if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
       await this.hubConnection.invoke('LeaveDoctorGroup', doctorId.toLowerCase());
+    }
+  }
+
+  /** Joins privacy-safe queue-movement pings for a doctor (no patient names/phones) */
+  async joinDoctorPublicGroup(doctorId: string): Promise<void> {
+    const cleanId = doctorId.toLowerCase();
+    this.activeDoctorPublicGroupIds.add(cleanId);
+    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
+      await this.hubConnection.invoke('JoinDoctorPublicGroup', cleanId);
+    }
+  }
+
+  /** Leaves privacy-safe queue-movement pings for a doctor */
+  async leaveDoctorPublicGroup(doctorId: string): Promise<void> {
+    const cleanId = doctorId.toLowerCase();
+    this.activeDoctorPublicGroupIds.delete(cleanId);
+    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
+      await this.hubConnection.invoke('LeaveDoctorPublicGroup', cleanId);
     }
   }
 

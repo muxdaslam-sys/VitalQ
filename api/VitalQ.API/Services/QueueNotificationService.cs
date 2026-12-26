@@ -37,12 +37,14 @@ public class QueueNotificationService : IQueueNotificationService
     {
         var patientGroup = $"patient-{token.Id.ToString().ToLowerInvariant()}";
         var doctorGroup = $"doctor-{token.DoctorId.ToString().ToLowerInvariant()}";
+        var doctorPublicGroup = $"doctor-public-{token.DoctorId.ToString().ToLowerInvariant()}";
 
         // 1. Patient summoned receives chime audio & room alert
         await _hubContext.Clients.Group(patientGroup).SendAsync("PatientCalled", token);
 
-        // 2. Doctor PC, Nurse Desk, and all other patients waiting in this doctor's line receive updates
+        // 2. Staff channels receive full token payload; public lounge ping gets doctorId only (no PII)
         await _hubContext.Clients.Group(doctorGroup).SendAsync("QueueUpdated", token);
+        await _hubContext.Clients.Group(doctorPublicGroup).SendAsync("QueueUpdated", new { doctorId = token.DoctorId });
         await _hubContext.Clients.Group("nurse-station").SendAsync("QueueUpdated", token);
         await _hubContext.Clients.Group("nurse-station").SendAsync("PatientCalled", token);
         await _hubContext.Clients.Group("admin-dashboard").SendAsync("QueueUpdated", token);
@@ -55,7 +57,9 @@ public class QueueNotificationService : IQueueNotificationService
     public async Task NotifyQueueUpdatedAsync(Guid doctorId, QueueTokenResponse? token = null)
     {
         var doctorGroup = $"doctor-{doctorId.ToString().ToLowerInvariant()}";
+        var doctorPublicGroup = $"doctor-public-{doctorId.ToString().ToLowerInvariant()}";
         await _hubContext.Clients.Group(doctorGroup).SendAsync("QueueUpdated", token);
+        await _hubContext.Clients.Group(doctorPublicGroup).SendAsync("QueueUpdated", new { doctorId });
         await _hubContext.Clients.Group("nurse-station").SendAsync("QueueUpdated", token);
 
         // Explicitly update the specific patient whose token changed state (Skipped, Completed, Expired)
@@ -75,9 +79,11 @@ public class QueueNotificationService : IQueueNotificationService
     public async Task NotifyTriageCompletedAsync(QueueTokenResponse token)
     {
         var doctorGroup = $"doctor-{token.DoctorId.ToString().ToLowerInvariant()}";
+        var doctorPublicGroup = $"doctor-public-{token.DoctorId.ToString().ToLowerInvariant()}";
         var patientGroup = $"patient-{token.Id.ToString().ToLowerInvariant()}";
 
         await _hubContext.Clients.Group(doctorGroup).SendAsync("QueueUpdated", token);
+        await _hubContext.Clients.Group(doctorPublicGroup).SendAsync("QueueUpdated", new { doctorId = token.DoctorId });
         await _hubContext.Clients.Group("nurse-station").SendAsync("QueueUpdated", token);
         await _hubContext.Clients.Group("nurse-station").SendAsync("TriageCompleted", token);
         await _hubContext.Clients.Group(patientGroup).SendAsync("QueueUpdated", token);

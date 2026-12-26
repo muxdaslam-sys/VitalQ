@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using VitalQ.BusinessLogic.Common;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using VitalQ.BusinessLogic.Interfaces;
@@ -188,8 +189,7 @@ public class PublicService : IPublicService
     {
         if (string.IsNullOrWhiteSpace(tokenNumber)) return null;
 
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = ClinicTime.GetTodayUtcRange();
         var token = await _context.QueueTokens
             .AsNoTracking()
             .Include(t => t.Patient)
