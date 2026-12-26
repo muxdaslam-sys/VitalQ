@@ -279,6 +279,23 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<QueueTokenResponse?> CallNextPatientAsync(Guid doctorId)
     {
+        if (!_context.Database.IsRelational())
+        {
+            return await ExecuteCallNextCoreAsync(doctorId);
+        }
+
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var response = await ExecuteCallNextCoreAsync(doctorId);
+            await transaction.CommitAsync();
+            return response;
+        });
+    }
+
+    private async Task<QueueTokenResponse?> ExecuteCallNextCoreAsync(Guid doctorId)
+    {
         var doctor = await _context.Doctors
             .AsNoTracking()
             .Include(d => d.User)
@@ -309,7 +326,7 @@ public class DoctorService : IDoctorService
         if (activeInChamber != null)
         {
             throw new InvalidOperationException(
-                $"Cannot summon a new patient while Token #{activeInChamber.TokenNumber} is currently in Room {doctor.RoomNumber}. " +
+                $"Cannot summon a new patient while Token #{activeInChamber.TokenNumber} is currently in {FormatRoomLabel(doctor.RoomNumber)}. " +
                 "Please finalize clinical notes and discharge the current patient first.");
         }
 
@@ -342,16 +359,19 @@ public class DoctorService : IDoctorService
     /// <summary>
     /// Re-broadcasts the summon chime and room alert for an already-called patient.
     /// </summary>
-    public async Task<QueueTokenResponse?> ResummonPatientAsync(Guid tokenId, Guid doctorId)
+    public async Task<QueueTokenResponse?> ResummonPatientAsync(Guid tokenId, Guid doctorId, bool isAdmin = false)
     {
-        var token = await _context.QueueTokens
+        var query = _context.QueueTokens
             .AsNoTracking()
             .Include(t => t.Patient)
             .Include(t => t.Department).ThenInclude(d => d.NursingStations)
             .Include(t => t.Doctor).ThenInclude(d => d.User)
             .Include(t => t.TriageAssessment).ThenInclude(a => a!.NursingStation)
-            .Include(t => t.TriageAssessment).ThenInclude(a => a!.NurseUser)
-            .FirstOrDefaultAsync(t => t.Id == tokenId && t.DoctorId == doctorId);
+            .Include(t => t.TriageAssessment).ThenInclude(a => a!.NurseUser);
+
+        var token = isAdmin
+            ? await query.FirstOrDefaultAsync(t => t.Id == tokenId)
+            : await query.FirstOrDefaultAsync(t => t.Id == tokenId && t.DoctorId == doctorId);
 
         if (token == null)
         {
@@ -454,6 +474,15 @@ public class DoctorService : IDoctorService
         if (token == null)
         {
             throw new KeyNotFoundException($"Token with ID {tokenId} was not found.");
+        }
+
+        // Security / Ownership check: allow Admin, Nurse, or the assigned Doctor only
+        var callerDoctor = await _context.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.UserId == doctorUserId);
+        var callerIsAdminOrNurse = await _context.Users.AsNoTracking().AnyAsync(u => u.Id == doctorUserId && (u.Role == "Admin" || u.Role == "Nurse"));
+
+        if (!callerIsAdminOrNurse && (callerDoctor == null || token.DoctorId != callerDoctor.Id))
+        {
+            throw new UnauthorizedAccessException("You are only authorized to re-queue patients assigned to your own consultation room.");
         }
 
         if (token.Status != "Skipped")
@@ -692,7 +721,7 @@ public class DoctorService : IDoctorService
                 PriorityScoreCalculator.IsEscalated(token.BaseWeight, token.TriagedAtUtc!.Value, now))
             {
                 token.BaseWeight = PriorityScoreCalculator.BaseWeightYellow; // Promoted to 500
-                if (string.IsNullOrEmpty(token.ConsultationNotes) || !token.ConsultationNotes.Contains("SLA Escalated"))
+                if (string.IsNullOrEmpty(token.ConsultationNotes) || !token.ConsultationNotes.Contains("Auto-Escalated to Urgent"))
                 {
                     token.ConsultationNotes = string.IsNullOrEmpty(token.ConsultationNotes)
                         ? "[60m+ Wait: Auto-Escalated to Urgent]"
@@ -720,15 +749,17 @@ public class DoctorService : IDoctorService
         var now = DateTime.UtcNow;
         var holdThreshold = now.AddMinutes(-60);
 
-        // 1. Expire unvisited tokens from prior dates
+        // 1. Expire unvisited tokens from prior dates (preserve prior audit notes)
         var priorDayExpired = await _context.QueueTokens
             .Where(t => t.BookedAtUtc < todayUtc && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, t => t.BookedAtUtc)
-                .SetProperty(t => t.ConsultationNotes, "Expired - Patient did not attend on scheduled date."));
+                .SetProperty(t => t.ConsultationNotes, t => string.IsNullOrEmpty(t.ConsultationNotes)
+                    ? "Expired - Patient did not attend on scheduled date."
+                    : t.ConsultationNotes + " [Expired - Patient did not attend on scheduled date.]"));
 
-        // 2. Auto-expire abandoned on-hold tokens exceeding 60-minute grace window today
+        // 2. Auto-expire abandoned on-hold tokens exceeding 60-minute grace window today (preserve prior audit notes)
         var holdExpired = await _context.QueueTokens
             .Where(t => t.Status == "Skipped" && t.BookedAtUtc >= todayUtc && 
                         ((t.CalledAtUtc.HasValue && t.CalledAtUtc.Value <= holdThreshold) || 
@@ -736,7 +767,9 @@ public class DoctorService : IDoctorService
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, now)
-                .SetProperty(t => t.ConsultationNotes, "Expired - Skipped hold window exceeded 60 minutes without check-in."));
+                .SetProperty(t => t.ConsultationNotes, t => string.IsNullOrEmpty(t.ConsultationNotes)
+                    ? "Expired - Skipped hold window exceeded 60 minutes without check-in."
+                    : t.ConsultationNotes + " [Expired - Skipped hold window exceeded 60 minutes without check-in.]"));
 
         return priorDayExpired + holdExpired;
     }
@@ -764,11 +797,14 @@ public class DoctorService : IDoctorService
         var room = t.Doctor?.RoomNumber ?? "Consultation Room";
         var doctorName = t.Doctor?.User?.FullName ?? "Doctor";
 
+        var formattedRoom = FormatRoomLabel(room);
+        var formattedDoctor = FormatDoctorName(doctorName);
+
         var nextStepInstruction = t.Status switch
         {
             "Booked" => $"Please report to {stationName} ({stationFloor}) for Vital Signs Intake.",
-            "Waiting" => $"Vitals recorded ({t.TriageAssessment?.TriageLevel ?? "Green"}). Please wait in the lounge outside Room {room} ({stationFloor}).",
-            "Called" => $"Please enter Room {room} for your consultation with Dr. {doctorName}.",
+            "Waiting" => $"Vitals recorded ({t.TriageAssessment?.TriageLevel ?? "Green"}). Please wait in the lounge outside {formattedRoom} ({stationFloor}).",
+            "Called" => $"Please enter {formattedRoom} for your consultation with {formattedDoctor}.",
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",
             "Cancelled" => "Appointment was cancelled.",
             _ => $"Please proceed to {stationFloor}."
@@ -821,6 +857,22 @@ public class DoctorService : IDoctorService
             LocationFloor = stationFloor,
             NextStepInstruction = nextStepInstruction
         };
+    }
+
+    private static string FormatRoomLabel(string? room)
+    {
+        var trimmed = (room ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return "Consultation Room";
+        return trimmed.StartsWith("Room ", StringComparison.OrdinalIgnoreCase) ? trimmed : $"Room {trimmed}";
+    }
+
+    private static string FormatDoctorName(string? name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return "Doctor";
+        return trimmed.StartsWith("Dr.", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("Dr ", StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : $"Dr. {trimmed}";
     }
 
     #endregion

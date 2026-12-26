@@ -459,4 +459,121 @@ public class DoctorServiceSafetyTests
         queue.Should().NotContain(q => q.TokenNumber == "CARD-004");
         queue.First(q => q.TokenNumber == "CARD-002").PatientsAhead.Should().Be(0);
     }
+
+    [Fact]
+    public async Task RequeuePatientAsync_DifferentDoctorCaller_ThrowsUnauthorizedAccessException()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+
+        var otherUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "dr.other2",
+            FullName = "Dr. Other Two",
+            Role = "Doctor",
+            PhoneNumber = "5556667777",
+            Password = "hash",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var otherDoctor = new DoctorEntity
+        {
+            Id = Guid.NewGuid(),
+            UserId = otherUser.Id,
+            DepartmentId = dept.Id,
+            Specialization = "Cardiology",
+            RoomNumber = "Room 209",
+            Status = "Available",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var token = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-SKIP-1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Skipped",
+            PriorityScore = 100,
+            BaseWeight = 100,
+            BookedAtUtc = DateTime.UtcNow,
+            RowVersion = new byte[] { 1 }
+        };
+        context.Users.Add(otherUser);
+        context.Doctors.Add(otherDoctor);
+        context.QueueTokens.Add(token);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+
+        var act = async () => await service.RequeuePatientAsync(token.Id, otherUser.Id);
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task ResummonPatientAsync_AdminCaller_ReturnsCalledToken()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        doctor.RoomNumber = "Room 201";
+        doctorUser.FullName = "Dr. Allen";
+
+        var token = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-ADMIN-1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Called",
+            PriorityScore = 100,
+            BaseWeight = 100,
+            BookedAtUtc = DateTime.UtcNow,
+            CalledAtUtc = DateTime.UtcNow,
+            RowVersion = new byte[] { 1 }
+        };
+        context.QueueTokens.Add(token);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+
+        var result = await service.ResummonPatientAsync(token.Id, Guid.Empty, isAdmin: true);
+
+        result.Should().NotBeNull();
+        result!.NextStepInstruction.Should().Contain("Room 201").And.NotContain("Room Room");
+        result.NextStepInstruction.Should().Contain("Dr. Allen").And.NotContain("Dr. Dr.");
+    }
+
+    [Fact]
+    public async Task RecalculateQueueScoresAsync_EscalatedGreen_UsesMatchingGuardAndDoesNotDuplicateNote()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+
+        var token = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-SLA-1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            PriorityScore = 100,
+            BaseWeight = 100,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-90),
+            TriagedAtUtc = DateTime.UtcNow.AddMinutes(-70),
+            ConsultationNotes = "[60m+ Wait: Auto-Escalated to Urgent]",
+            RowVersion = new byte[] { 1 }
+        };
+        context.QueueTokens.Add(token);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        await service.RecalculateQueueScoresAsync();
+
+        var updated = await context.QueueTokens.FirstAsync(t => t.Id == token.Id);
+        updated.BaseWeight.Should().Be(500);
+        updated.ConsultationNotes!.Split("Auto-Escalated to Urgent").Length.Should().Be(2);
+    }
 }
