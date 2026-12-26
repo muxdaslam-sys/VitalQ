@@ -3,7 +3,7 @@
  * and exposes reactive RxJS event streams for real-time queue synchronization.
  */
 
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
 import { Subject, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -46,6 +46,9 @@ export class SignalRService {
   /** Boolean flag tracking live WebSocket connection health */
   public isConnected = false;
 
+  /** Reactive live WebSocket connection state for global status banners */
+  public connectionState = signal<'connected' | 'reconnecting' | 'disconnected'>('disconnected');
+
   /** Tracks active broadcast groups to re-join after network reconnect */
   private activeDoctorGroupId: string | null = null;
   private isNurseStationGroupActive = false;
@@ -73,9 +76,21 @@ export class SignalRService {
       .configureLogging(signalR.LogLevel.Warning)
       .build();
 
+    // Track live connection interruptions so the global banner can warn users immediately
+    this.hubConnection.onreconnecting(() => {
+      this.isConnected = false;
+      this.connectionState.set('reconnecting');
+    });
+
+    this.hubConnection.onclose(() => {
+      this.isConnected = false;
+      this.connectionState.set('disconnected');
+    });
+
     // Automatically re-join active broadcast groups upon reconnection
     this.hubConnection.onreconnected(async () => {
       this.isConnected = true;
+      this.connectionState.set('connected');
       if (this.activeDoctorGroupId) {
         await this.joinDoctorGroup(this.activeDoctorGroupId);
       }
@@ -96,9 +111,11 @@ export class SignalRService {
       .start()
       .then(() => {
         this.isConnected = true;
+        this.connectionState.set('connected');
       })
       .catch((err) => {
         this.isConnected = false;
+        this.connectionState.set('disconnected');
         console.warn('SignalR Connection Error:', err);
       });
   }
@@ -114,6 +131,7 @@ export class SignalRService {
     if (this.hubConnection) {
       return this.hubConnection.stop().then(() => {
         this.isConnected = false;
+        this.connectionState.set('disconnected');
       });
     }
     return Promise.resolve();
