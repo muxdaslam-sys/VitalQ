@@ -16,6 +16,7 @@ import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from 
 import { CommonModule } from '@angular/common';
 import { TeleportToBodyDirective } from '../../../../shared/directives/teleport.directive';
 import { PatientVisitHistory } from '../../../../shared/models/patient.model';
+import { formatDoctorName, parseUtcTimestamp } from '../../../../shared/utils/clinical-format.util';
 
 @Component({
   selector: 'app-patient-history-drawer',
@@ -37,11 +38,13 @@ export class PatientHistoryDrawerComponent {
   /** Emitted when backdrop or close button is clicked */
   @Output() close = new EventEmitter<void>();
 
+  readonly formatDoctorName = formatDoctorName;
+
   /**
-   * Formats ISO timestamp to human-friendly date string.
+   * Formats ISO timestamp to human-friendly date string using safe UTC parsing.
    */
   formatDate(isoUtc?: string): string {
     if (!isoUtc) return '--';
-    return new Date(isoUtc).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    return new Date(parseUtcTimestamp(isoUtc)).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   }
 }

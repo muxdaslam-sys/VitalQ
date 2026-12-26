@@ -42,8 +42,9 @@
         [ngModel]="consultationNotes()"
         (ngModelChange)="consultationNotes.set($event)"
         rows="4"
+        maxlength="2000"
         placeholder="Enter clinical impression, prescribed medications, dosages, dietary or follow-up instructions for the patient..."
-        class="w-full text-xs rounded-2xl border border-slate-200 p-3.5 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition resize-none"></textarea>
+        class="w-full text-base sm:text-xs rounded-2xl border border-slate-200 p-3.5 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition resize-none"></textarea>
 
       @if (consultationNotes().trim().length > 0 && consultationNotes().trim().length < 5) {
         <p class="text-[11px] text-rose-500 font-medium">Please enter at least 5 characters of clinical instructions.</p>
@@ -62,7 +63,7 @@
       <button 
         type="button"
         (click)="onSubmit()"
-        [disabled]="isSubmitting || consultationNotes().trim().length < 5"
+        [disabled]="isSubmitting || consultationNotes().trim().length < 5 || consultationNotes().trim().length > 2000"
         class="px-5 py-2.5 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white shadow-md shadow-teal-600/20 transition flex items-center gap-2 cursor-pointer">
         @if (isSubmitting) {
           <span class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>

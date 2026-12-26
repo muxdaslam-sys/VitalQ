@@ -32,7 +32,7 @@
                 <span class="text-slate-400">{{ formatDate(item.completedAtUtc || item.bookedAtUtc) }}</span>
               </div>
               <div class="text-slate-600">
-                <span>{{ item.departmentName }}</span> · <span class="font-medium text-slate-800">{{ item.doctorName }}</span>
+                <span>{{ item.departmentName }}</span> · <span class="font-medium text-slate-800">{{ formatDoctorName(item.doctorName) }}</span>
               </div>
               @if (item.consultationNotes) {
                 <div class="bg-white p-2.5 rounded-xl border border-slate-200/80 text-slate-700">
