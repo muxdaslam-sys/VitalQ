@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using VitalQ.BusinessLogic.Interfaces;
 using VitalQ.Entities.DTOs;
 
@@ -161,6 +162,10 @@ public class DoctorController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "Queue was just updated in another window. Please refresh and try again." });
+        }
     }
 
     /// <summary>
@@ -169,12 +174,13 @@ public class DoctorController : ControllerBase
     [HttpPost("tokens/{id:guid}/summon")]
     public async Task<IActionResult> ResummonPatient(Guid id)
     {
-        var callerDoctor = await GetCallerDoctorProfileAsync();
+        var isAdmin = User.IsInRole("Admin");
+        var callerDoctor = isAdmin ? null : await GetCallerDoctorProfileAsync();
         var doctorId = callerDoctor?.Id ?? Guid.Empty;
 
         try
         {
-            var token = await _doctorService.ResummonPatientAsync(id, doctorId);
+            var token = await _doctorService.ResummonPatientAsync(id, doctorId, isAdmin);
             if (token == null)
             {
                 return NotFound(new { message = "Token was not found in Called status." });
@@ -198,6 +204,10 @@ public class DoctorController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { message = ex.Message });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This patient record was just updated in another window. Please refresh and try again." });
         }
     }
 
@@ -235,6 +245,10 @@ public class DoctorController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This patient record was just updated in another window. Please refresh and try again." });
+        }
     }
 
     /// <summary>
@@ -269,6 +283,10 @@ public class DoctorController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This patient record was just updated in another window. Please refresh and try again." });
+        }
     }
 
     /// <summary>
@@ -300,6 +318,10 @@ public class DoctorController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { message = ex.Message });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This patient record was just updated in another window. Please refresh and try again." });
         }
     }
 

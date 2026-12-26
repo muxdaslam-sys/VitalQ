@@ -1,19 +1,19 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-12-18  
+> **Last Updated**: 2026-12-26  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
-> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 78 xUnit/Integration Tests)  
-> **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 32 Jasmine Tests & 7 Playwright E2E Tests)  
+> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 84 xUnit/Integration Tests)  
+> **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 39 Jasmine Tests & 7 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
 > **Live Web Client**: [ca-vitalq-web](https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
-> **Test Coverage**: 117 Automated Tests Across the Stack (78 Backend xUnit + 32 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
+> **Test Coverage**: 130 Automated Tests Across the Stack (84 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
-> **Release Tag**: `v1.2.0`  
+> **Release Tag**: `v1.3.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
@@ -108,7 +108,7 @@ VitalQ/
     ├── nginx.conf                      # Production Nginx SPA routing, SignalR proxy & CSP/HSTS headers
     ├── package.json
     ├── angular.json
-    ├── karma.conf.js                   # Karma test runner (32 Jasmine specs via ChromeHeadlessNoSandbox)
+    ├── karma.conf.js                   # Karma test runner (39 Jasmine specs via ChromeHeadlessNoSandbox)
     ├── playwright.config.ts            # Microsoft Playwright E2E config
     ├── serve.js                        # Allowlist-secured SPA static server for Playwright E2E
     ├── e2e/
@@ -227,7 +227,7 @@ VitalQ/
 Whenever modifying or analyzing this codebase, every AI agent must strictly follow these rules:
 
 1. **Zero Em/En Dashes**: Never use em dashes or en dashes anywhere in text, documentation, comments, commit messages, or code. Use standard hyphens `-` or colons `:`.
-2. **Preserve 100% Test Pass Rate**: All 117 automated tests (78 backend xUnit, 32 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
+2. **Preserve 100% Test Pass Rate**: All 130 automated tests (84 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
    - Backend: `dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --no-restore`
    - Frontend: `npm --prefix web test -- --watch=false`
    - End-to-End: `npm --prefix web run e2e`
@@ -245,6 +245,8 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 7. **Cloud & Containerization Scope**: Multi-stage Dockerfiles, Nginx configuration, Docker Compose, GitHub Actions CI/CD pipelines ([`ci.yml`](file:///d:/Projects/VitalQ/.github/workflows/ci.yml), [`cd.yml`](file:///d:/Projects/VitalQ/.github/workflows/cd.yml)), and declarative Azure Bicep IaC ([`infra/main.bicep`](file:///d:/Projects/VitalQ/infra/main.bicep)) are live and deployed on Azure Container Apps. Never hardcode secrets, private Key Vault URIs, or internal Azure resource identifiers inside tracked Markdown files.
 8. **Explain First & Await User Review**: Always provide a detailed explanation of proposed code or architecture changes first and allow the user to review before proceeding with execution.
 9. **Automatic Documentation Updates on Completion**: Automatically audit and update all repository Markdown files (`GEMINI.md`, `README.md`, `web/ARCHITECTURE.md`, `web/README.md`, and local `PROJECT_STATE.md`) - including top badges, release tags, folder trees, routes, features, and test scorecards - before closing any task or PR, while keeping internal billing or Azure configuration settings out of public docs.
+10. **Plain, Easy-to-Understand Explanations**: Whenever explaining anything to the user (bugs, architecture, Azure behavior, trade-offs, or plans), always use simple, everyday language with full step-by-step explanations and real-world examples so the user can understand everything clearly. Avoid unexplained technical jargon; when a technical term or file name is needed, explain in plain words what it means and why it matters.
+11. **Clean Up Dead & Unused Code Safely**: Whenever modifying code, actively remove unused imports, duplicate helpers, unreachable code, obsolete comments, and truly unused files related to the change. Never guess: verify across the full codebase (templates, tests, configs, and scripts) that an item is unused before deleting it, keep database migrations and active history intact, and re-run all affected builds and tests afterward to prove zero regressions.
 
 ---
 

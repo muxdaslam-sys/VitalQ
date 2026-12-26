@@ -50,7 +50,7 @@ export class CompleteConsultationModalComponent {
    */
   onSubmit(): void {
     const trimmed = this.consultationNotes().trim();
-    if (this.isSubmitting || trimmed.length < 5) return;
+    if (this.isSubmitting || trimmed.length < 5 || trimmed.length > 2000) return;
     this.complete.emit(trimmed);
   }
 }

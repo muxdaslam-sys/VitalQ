@@ -22,4 +22,7 @@ public interface IQueueNotificationService
 
     // Broadcasts doctor's availability status change (Available, Busy, OnLeave) to all connected clinical stations
     Task NotifyDoctorStatusChangedAsync(Guid doctorId, string status);
+
+    // Notifies an older active device that this user signed in somewhere else
+    Task NotifySessionReplacedAsync(Guid userId, string newSessionId);
 }

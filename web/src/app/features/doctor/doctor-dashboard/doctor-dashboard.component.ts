@@ -14,7 +14,7 @@
  * ============================================================================
  */
 
-import { Component, OnInit, OnDestroy, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ElementRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -32,6 +32,8 @@ import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-
 import { Doctor, QueueToken, DoctorDashboardStats } from '../../../shared/models/queue.model';
 import { TriageAssessment } from '../../../shared/models/triage.model';
 import { PatientVisitHistory } from '../../../shared/models/patient.model';
+import { formatDoctorName, formatRoomLabel, formatUtcTime, parseUtcTimestamp } from '../../../shared/utils/clinical-format.util';
+import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
 
 @Component({
   selector: 'app-doctor-dashboard',
@@ -53,10 +55,14 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   // #region 1. Dependency Injection & Service Wiring
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly elementRef = inject(ElementRef);
   private readonly doctorService = inject(DoctorService);
   private readonly nurseService = inject(NurseService);
-  private readonly signalR = inject(SignalRService);
+  readonly signalR = inject(SignalRService);
   private readonly toast = inject(ToastService);
+
+  readonly formatDoctorName = formatDoctorName;
+  readonly formatRoomLabel = formatRoomLabel;
   // #endregion
 
   // #region 2. Reactive State Signals
@@ -93,6 +99,9 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
 
   /** Screen-level loading indicator during initial data synchronization */
   isLoading = signal<boolean>(true);
+
+  /** Error message when initial physician profile fetch fails */
+  profileLoadError = signal<string | null>(null);
 
   /** Button-level loading state during queue transitions */
   isActionLoading = signal<boolean>(false);
@@ -167,9 +176,35 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   private subs: Subscription[] = [];
   private refreshSubject = new Subject<void>();
   private stopwatchIntervalId: any = null;
+  private isDestroyed = false;
+  private isRefreshingQueue = false;
+  private signalRInitialized = false;
+  private pollerInitialized = false;
+  private readonly onTabVisible = () => {
+    const doc = this.doctorProfile();
+    if (!document.hidden && doc && !this.isDestroyed) {
+      this.syncProfileAndQueue(doc.id);
+    }
+  };
   // #endregion
 
   // #region 4. Lifecycle Hooks
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isStatusMenuOpen()) {
+      this.isStatusMenuOpen.set(false);
+    }
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (!this.isStatusMenuOpen()) return;
+    const menuEl = this.elementRef.nativeElement.querySelector('[data-status-menu]');
+    if (menuEl && !menuEl.contains(event.target as Node)) {
+      this.isStatusMenuOpen.set(false);
+    }
+  }
 
   ngOnInit(): void {
     const refreshSub = this.refreshSubject.pipe(
@@ -186,6 +221,8 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.isDestroyed = true;
+    document.removeEventListener('visibilitychange', this.onTabVisible);
     this.stopConsultationTimer();
     if (this.doctorProfile()) {
       this.signalR.leaveDoctorGroup(this.doctorProfile()!.id);
@@ -202,46 +239,77 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
    */
   loadDoctorProfileAndData(): void {
     this.isLoading.set(true);
+    this.profileLoadError.set(null);
 
     this.doctorService.getDoctorProfile().subscribe({
       next: (doc) => {
+        if (this.isDestroyed) return;
         this.doctorProfile.set(doc);
+        this.profileLoadError.set(null);
         this.fetchQueueAndStats(doc.id, true);
         this.connectSignalR(doc.id);
         this.initHeartbeatPoller(doc.id);
       },
       error: (err: any) => {
+        if (this.isDestroyed) return;
         this.isLoading.set(false);
-        this.toast.error(
-          err.error?.message || 'Could not load physician profile. Ensure your account is assigned to an active doctor record.'
-        );
+        const msg = err.error?.message || 'Could not load physician profile. Ensure your account is assigned to an active doctor record.';
+        this.profileLoadError.set(msg);
+        this.toast.error(msg);
       }
     });
   }
 
   /**
    * Fail-Safe Silent Background Heartbeat Poller:
-   * Runs every 30 seconds as an automatic fallback to SignalR WebSockets.
+   * Only runs while tab is visible AND SignalR live connection is down,
+   * avoiding unnecessary Azure SQL Serverless wake-ups and billing.
    */
   private initHeartbeatPoller(doctorId: string): void {
+    if (this.pollerInitialized) return;
+    this.pollerInitialized = true;
+
+    document.addEventListener('visibilitychange', this.onTabVisible);
+
     const heartbeatSub = timer(30000, 30000).subscribe(() => {
-      this.fetchQueueAndStats(doctorId, false);
+      if (document.hidden || this.signalR.connectionState() === 'connected') return;
+      this.fetchQueueAndStats(doctorId, false, true);
     });
     this.subs.push(heartbeatSub);
+  }
+
+  /**
+   * Refreshes both physician status and live queue after returning to a hidden tab.
+   */
+  private syncProfileAndQueue(doctorId: string): void {
+    this.doctorService.getDoctorProfile().subscribe({
+      next: (doc) => {
+        if (!this.isDestroyed) {
+          this.doctorProfile.set(doc);
+        }
+      },
+      error: () => { /* Non-blocking status sync */ }
+    });
+    this.fetchQueueAndStats(doctorId, false, true);
   }
 
   /**
    * Fetches fresh queue snapshot, completed archive, and shift metrics from backend.
    * Supports silent background polling without toggling screen-level loading spinners.
    */
-  fetchQueueAndStats(doctorId: string, showSpinner = false): void {
+  fetchQueueAndStats(doctorId: string, showSpinner = false, silent = false): void {
+    if (!showSpinner && this.isRefreshingQueue) return;
+    this.isRefreshingQueue = true;
+
     if (showSpinner) {
       this.isLoading.set(true);
     }
 
     // 1. Fetch live queue tokens
-    this.doctorService.getDoctorQueue(doctorId).subscribe({
+    this.doctorService.getDoctorQueue(doctorId, silent).subscribe({
       next: (tokens) => {
+        this.isRefreshingQueue = false;
+        if (this.isDestroyed) return;
         const called = tokens.find(t => t.status === 'Called') || null;
         this.currentCalled.set(called);
 
@@ -266,6 +334,8 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
         }
       },
       error: (err: any) => {
+        this.isRefreshingQueue = false;
+        if (this.isDestroyed) return;
         this.isLoading.set(false);
         if (showSpinner) {
           this.toast.error(err.error?.message || 'Failed to refresh room queue.');
@@ -274,17 +344,20 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     });
 
     // 2. Fetch shift dashboard metrics
-    this.doctorService.getDashboardStats(doctorId).subscribe({
-      next: (stats) => this.dashboardStats.set(stats),
+    this.doctorService.getDashboardStats(doctorId, silent).subscribe({
+      next: (stats) => {
+        if (!this.isDestroyed) this.dashboardStats.set(stats);
+      },
       error: () => { /* Metrics fallback to default */ }
     });
 
     // 3. Fetch completed consultations history today (strictly descending)
-    this.doctorService.getCompletedHistoryToday(doctorId).subscribe({
+    this.doctorService.getCompletedHistoryToday(doctorId, silent).subscribe({
       next: (history) => {
+        if (this.isDestroyed) return;
         const sorted = [...history].sort((a, b) => {
-          const timeA = this.parseUtcTimestamp(a.completedAtUtc || a.calledAtUtc || a.bookedAtUtc);
-          const timeB = this.parseUtcTimestamp(b.completedAtUtc || b.calledAtUtc || b.bookedAtUtc);
+          const timeA = parseUtcTimestamp(a.completedAtUtc || a.calledAtUtc || a.bookedAtUtc);
+          const timeB = parseUtcTimestamp(b.completedAtUtc || b.calledAtUtc || b.bookedAtUtc);
           return timeB - timeA;
         });
         this.completedQueue.set(sorted);
@@ -352,7 +425,11 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
    * Connects to SignalR Hub and subscribes to physician room broadcast channel.
    */
   private connectSignalR(doctorId: string): void {
+    if (this.signalRInitialized) return;
+    this.signalRInitialized = true;
+
     this.signalR.startConnection().then(() => {
+      if (this.isDestroyed) return;
       this.signalR.joinDoctorGroup(doctorId);
 
       const sub1 = this.signalR.onQueueUpdated$.subscribe(() => {
@@ -385,22 +462,12 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   // #region 7. Live Consultation Stopwatch
 
   /**
-   * Safely parses UTC timestamps serialized by .NET without a trailing 'Z'.
-   * Prevents local timezone offset discrepancies (e.g. +330m in IST).
-   */
-  private parseUtcTimestamp(utcStr?: string): number {
-    if (!utcStr) return Date.now();
-    const normalized = utcStr.endsWith('Z') || utcStr.includes('+') ? utcStr : `${utcStr}Z`;
-    return new Date(normalized).getTime();
-  }
-
-  /**
    * Starts a 1-second interval timer computing elapsed consultation minutes and seconds.
    */
   private startConsultationTimer(calledAtUtc?: string): void {
     this.stopConsultationTimer();
 
-    const startTime = calledAtUtc ? this.parseUtcTimestamp(calledAtUtc) : Date.now();
+    const startTime = calledAtUtc ? parseUtcTimestamp(calledAtUtc) : Date.now();
 
     const updateTimer = () => {
       const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
@@ -447,8 +514,8 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
       next: (token) => {
         this.isActionLoading.set(false);
         this.currentCalled.set(token);
-        this.playMelodicChime();
-        this.toast.success(`Patient ${token.tokenNumber} (${token.patientName}) called into Room ${profile.roomNumber}!`);
+        playHospitalChime('call');
+        this.toast.success(`Patient ${token.tokenNumber} (${token.patientName}) called into ${formatRoomLabel(profile.roomNumber)}!`);
         this.fetchQueueAndStats(profile.id);
       },
       error: (err: any) => {
@@ -469,7 +536,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     this.doctorService.summonPatient(current.id).subscribe({
       next: () => {
         this.isActionLoading.set(false);
-        this.playMelodicChime();
+        playHospitalChime('recall');
         this.toast.info(`Re-broadcasted chime & screen alert for ${current.tokenNumber} (${current.patientName}).`);
       },
       error: (err: any) => {
@@ -644,8 +711,8 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     this.doctorService.getPatientPastEncounters(patientId).subscribe({
       next: (history) => {
         const sorted = [...history].sort((a, b) => {
-          const timeA = this.parseUtcTimestamp(a.completedAtUtc || a.calledAtUtc || a.bookedAtUtc);
-          const timeB = this.parseUtcTimestamp(b.completedAtUtc || b.calledAtUtc || b.bookedAtUtc);
+          const timeA = parseUtcTimestamp(a.completedAtUtc || a.calledAtUtc || a.bookedAtUtc);
+          const timeB = parseUtcTimestamp(b.completedAtUtc || b.calledAtUtc || b.bookedAtUtc);
           return timeB - timeA;
         });
         this.patientHistoryList.set(sorted);
@@ -676,11 +743,19 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
    */
   setDoctorStatus(status: 'Available' | 'Busy'): void {
     const profile = this.doctorProfile();
-    if (!profile) return;
+    if (!profile) {
+      this.toast.warning('Doctor profile is not loaded yet. Reloading your room details...');
+      this.loadDoctorProfileAndData();
+      return;
+    }
+    if (this.isActionLoading()) return;
 
     this.isStatusMenuOpen.set(false);
+    this.isActionLoading.set(true);
+
     this.doctorService.updateDoctorStatus(status, profile.id).subscribe({
       next: (updatedDoc) => {
+        this.isActionLoading.set(false);
         this.doctorProfile.set(updatedDoc);
         const currentStats = this.dashboardStats();
         if (currentStats) {
@@ -690,6 +765,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
         this.toast.success(`Duty status updated to ${label}.`);
       },
       error: (err: any) => {
+        this.isActionLoading.set(false);
         this.toast.error(err.error?.message || 'Could not update duty status.');
       }
     });
@@ -697,41 +773,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
 
   // #endregion
 
-  // #region 15. Native Web Audio Chime Synthesizer
-
-  /**
-   * Generates a modern dual-tone hospital chime using the browser's native Web Audio API.
-   * Rings a pure D5 (587.33 Hz) followed smoothly by A5 (880.00 Hz) with an exponential decay.
-   * Zero external MP3/WAV assets required.
-   */
-  private playMelodicChime(): void {
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.18);
-
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.85);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      osc.stop(ctx.currentTime + 0.85);
-      setTimeout(() => { try { ctx.close(); } catch {} }, 1000);
-    } catch {
-      // Audio autoplay gracefully handled if browser policy restricts audio context
-    }
-  }
-
-  // #endregion
-
-  // #region 16. Presentation & Badge Formatting Utilities
+  // #region 15. Presentation & Badge Formatting Utilities
 
   getTriageBadgeClass(level?: string): string {
     switch (level) {
@@ -769,19 +811,18 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   getWaitingMinutes(triagedAtUtc?: string, bookedAtUtc?: string): number {
     const timeStr = triagedAtUtc || bookedAtUtc;
     if (!timeStr) return 0;
-    const diffMs = Date.now() - this.parseUtcTimestamp(timeStr);
+    const diffMs = Date.now() - parseUtcTimestamp(timeStr);
     return Math.max(0, Math.floor(diffMs / 60000));
   }
 
   getHoldMinutes(calledAtUtc?: string): number {
     if (!calledAtUtc) return 0;
-    const diffMs = Date.now() - this.parseUtcTimestamp(calledAtUtc);
+    const diffMs = Date.now() - parseUtcTimestamp(calledAtUtc);
     return Math.max(0, Math.floor(diffMs / 60000));
   }
 
   formatTime(isoUtc?: string): string {
-    if (!isoUtc) return '--:--';
-    return new Date(isoUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatUtcTime(isoUtc);
   }
 
   // #endregion

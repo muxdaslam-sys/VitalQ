@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Doctor, DoctorDashboardStats, QueueToken, CompleteConsultationRequest, UpdateDoctorStatusRequest } from '../../shared/models/queue.model';
@@ -29,9 +29,10 @@ export class DoctorService {
    * Aggregates real-time shift metrics for the doctor room header (completed, waiting, skipped, avg time).
    * Endpoint: GET /api/doctor/dashboard/stats
    */
-  getDashboardStats(doctorId?: string): Observable<DoctorDashboardStats> {
+  getDashboardStats(doctorId?: string, silent = false): Observable<DoctorDashboardStats> {
     const url = doctorId ? `${this.baseUrl}/dashboard/stats?doctorId=${doctorId}` : `${this.baseUrl}/dashboard/stats`;
-    return this.http.get<DoctorDashboardStats>(url);
+    const headers = silent ? new HttpHeaders({ 'X-Silent-Poll': 'true' }) : undefined;
+    return this.http.get<DoctorDashboardStats>(url, { headers });
   }
 
   /**
@@ -52,8 +53,9 @@ export class DoctorService {
    * Retrieves the live consultation queue for a doctor, partitioned into Called, Waiting, and Skipped.
    * Endpoint: GET /api/doctor/queue/{doctorId}
    */
-  getDoctorQueue(doctorId: string): Observable<QueueToken[]> {
-    return this.http.get<QueueToken[]>(`${this.baseUrl}/queue/${doctorId}`);
+  getDoctorQueue(doctorId: string, silent = false): Observable<QueueToken[]> {
+    const headers = silent ? new HttpHeaders({ 'X-Silent-Poll': 'true' }) : undefined;
+    return this.http.get<QueueToken[]>(`${this.baseUrl}/queue/${doctorId}`, { headers });
   }
 
   /**
@@ -122,9 +124,10 @@ export class DoctorService {
    * Retrieves consultations completed today by the specified doctor in chronological order.
    * Endpoint: GET /api/doctor/history
    */
-  getCompletedHistoryToday(doctorId?: string): Observable<QueueToken[]> {
+  getCompletedHistoryToday(doctorId?: string, silent = false): Observable<QueueToken[]> {
     const url = doctorId ? `${this.baseUrl}/history?doctorId=${doctorId}` : `${this.baseUrl}/history`;
-    return this.http.get<QueueToken[]>(url);
+    const headers = silent ? new HttpHeaders({ 'X-Silent-Poll': 'true' }) : undefined;
+    return this.http.get<QueueToken[]>(url, { headers });
   }
 
   /**

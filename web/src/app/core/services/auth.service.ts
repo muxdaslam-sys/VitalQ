@@ -50,6 +50,24 @@ export class AuthService {
   /** Computed hospital role string ('Admin' | 'Doctor' | 'Nurse' | 'Patient') */
   userRole = computed(() => this.currentUser()?.role || null);
 
+  constructor() {
+    // Watch real-time session replacement so an older device logs out immediately
+    if (this.signalR.onSessionReplaced$) {
+      this.signalR.onSessionReplaced$.subscribe(({ sessionId }) => {
+        const mySid = this.getCurrentSessionId();
+        if (this.currentUser() && sessionId && mySid && sessionId !== mySid) {
+          this.forceLocalLogout('replaced');
+        }
+      });
+    }
+
+    // Re-join user session channel if the browser tab is refreshed while logged in
+    const existingUser = this.currentUser();
+    if (existingUser && !this.isTokenExpired()) {
+      this.connectUserSessionChannel(existingUser.id);
+    }
+  }
+
   //#endregion
 
   //#region 3. Concurrency-Safe Token Rotation Mutex
@@ -148,7 +166,7 @@ export class AuthService {
    * Terminates the current session on both client and server.
    * Endpoint: POST /api/auth/logout
    */
-  logout(reason?: 'idle'): Observable<any> {
+  logout(reason?: 'idle' | 'replaced'): Observable<any> {
     // Teardown real-time WebSocket connection to prevent channel leakage on shared clinical workstations
     this.signalR.stopConnection();
     const navigationExtras = reason ? { queryParams: { reason } } : undefined;
@@ -164,6 +182,16 @@ export class AuthService {
         return of(null);
       })
     );
+  }
+
+  /**
+   * Immediately clears local session without calling server logout
+   * (used when this session was already replaced by another device login).
+   */
+  forceLocalLogout(reason: 'idle' | 'replaced'): void {
+    this.signalR.stopConnection?.();
+    this.clearSession();
+    this.router.navigate(['/login'], { queryParams: { reason } });
   }
 
   //#endregion
@@ -214,6 +242,29 @@ export class AuthService {
     localStorage.removeItem('vq_user');
     this.accessToken.set(authResult.accessToken);
     this.currentUser.set(authResult.user);
+    this.connectUserSessionChannel(authResult.user.id);
+  }
+
+  private getCurrentSessionId(): string | null {
+    const token = this.getStoredToken();
+    if (!token) return null;
+    try {
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return typeof payload.sid === 'string' ? payload.sid : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private connectUserSessionChannel(userId: string): void {
+    const startPromise = this.signalR.startConnection?.();
+    if (startPromise && typeof startPromise.then === 'function') {
+      startPromise.then(() => {
+        this.signalR.joinUserGroup?.(userId);
+      });
+    }
   }
 
   /**

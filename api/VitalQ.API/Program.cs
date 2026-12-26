@@ -1,9 +1,11 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.OpenApi.Models;
 using VitalQ.API.BackgroundServices;
 using VitalQ.API.Hubs;
@@ -71,7 +73,8 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials(); // REQUIRED for HttpOnly cookies and SignalR
+              .AllowCredentials() // REQUIRED for HttpOnly cookies and SignalR
+              .WithExposedHeaders("X-Session-Replaced");
     });
 });
 
@@ -156,6 +159,32 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     context.Token = accessToken;
                 }
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var userIdStr = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                var tokenSid = context.Principal?.FindFirst("sid")?.Value;
+                if (string.IsNullOrEmpty(tokenSid) || !Guid.TryParse(userIdStr, out var userId))
+                {
+                    return;
+                }
+
+                var cache = context.HttpContext.RequestServices.GetService<IDistributedCache>();
+                if (cache == null) return;
+
+                try
+                {
+                    var activeSid = await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(userId));
+                    if (!string.IsNullOrEmpty(activeSid) && !string.Equals(activeSid, tokenSid, StringComparison.Ordinal))
+                    {
+                        context.Response.Headers["X-Session-Replaced"] = "true";
+                        context.Fail("SessionReplaced");
+                    }
+                }
+                catch
+                {
+                    // Fail open if Redis is temporarily unavailable
+                }
             }
         };
     });
@@ -274,6 +303,15 @@ app.UseExceptionHandler(errorApp =>
 });
 
 // 9. Middleware Pipeline Order
+// Trust Azure Container Apps reverse-proxy HTTPS headers so Request.IsHttps is accurate for Secure cookies
+var forwardedHeadersOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedHeadersOptions.KnownNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
+
 app.UseCors("AngularApp");
 app.UseRateLimiter();
 

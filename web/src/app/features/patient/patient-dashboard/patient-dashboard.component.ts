@@ -22,6 +22,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { QueueToken } from '../../../shared/models/queue.model';
 import { TeleportToBodyDirective } from '../../../shared/directives/teleport.directive';
 import { TokenSlipComponent } from '../../../shared/components/token-slip/token-slip.component';
+import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
 
 @Component({
   selector: 'app-patient-dashboard',
@@ -161,7 +162,7 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
 
       const sub1 = this.signalR.onPatientCalled$.subscribe((calledToken) => {
         this.previousCalledIds.add(calledToken.id);
-        this.playHospitalChime();
+        playHospitalChime('call');
         this.selectedTokenId.set(calledToken.id);
         this.refreshTokensSilently();
       });
@@ -190,7 +191,7 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
       if (!this.joinedTokenIds.has(t.id)) {
         this.signalR.joinTokenGroup(t.id);
         if (t.doctorId) {
-          this.signalR.joinDoctorGroup(t.doctorId);
+          this.signalR.joinDoctorPublicGroup(t.doctorId);
         }
         this.joinedTokenIds.add(t.id);
       }
@@ -212,38 +213,9 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
     tokenList.forEach(t => {
       if (t.status === 'Called' && !this.previousCalledIds.has(t.id)) {
         this.previousCalledIds.add(t.id);
-        this.playHospitalChime();
+        playHospitalChime('call');
       }
     });
-  }
-
-  /**
-   * Generates a modern dual-tone hospital chime using Web Audio API.
-   * Runs natively in browser without requiring external audio asset files.
-   */
-  private playHospitalChime(): void {
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.15);
-
-      gain.gain.setValueAtTime(0.2, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      osc.stop(ctx.currentTime + 0.8);
-      setTimeout(() => { try { ctx.close(); } catch {} }, 1000);
-    } catch {
-      // Audio playback gracefully handled if browser policy blocks autoplay
-    }
   }
 
   //#endregion

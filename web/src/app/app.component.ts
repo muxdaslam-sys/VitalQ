@@ -1,10 +1,11 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { IdleTimeoutService } from './core/services/idle-timeout.service';
+import { ConnectionStatusOverlayComponent } from './shared/components/connection-status-overlay/connection-status-overlay.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, ConnectionStatusOverlayComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })

@@ -1,47 +1,115 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { signal, WritableSignal } from '@angular/core';
 import { of } from 'rxjs';
 import { IdleTimeoutService } from './idle-timeout.service';
 import { AuthService } from './auth.service';
+import { UserResponse } from '../../shared/models/auth.model';
 
 describe('IdleTimeoutService', () => {
   let service: IdleTimeoutService;
-  let mockAuth: jasmine.SpyObj<AuthService>;
+  let currentUserSignal: WritableSignal<UserResponse | null>;
+  let accessTokenSignal: WritableSignal<string | null>;
+  let logoutSpy: jasmine.Spy;
+
+  const mockUser: UserResponse = {
+    id: 'user-1',
+    username: 'drallen',
+    fullName: 'Dr. Allen',
+    role: 'Doctor',
+    phoneNumber: '9800000000',
+    isActive: true,
+    createdAtUtc: '2026-12-26T00:00:00Z'
+  };
 
   beforeEach(() => {
-    mockAuth = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'logout']);
-    mockAuth.logout.and.returnValue(of(undefined as any));
+    sessionStorage.removeItem('vq_last_activity_at');
+    currentUserSignal = signal<UserResponse | null>(null);
+    accessTokenSignal = signal<string | null>(null);
+    logoutSpy = jasmine.createSpy('logout').and.returnValue(of(undefined));
 
     TestBed.configureTestingModule({
       providers: [
         IdleTimeoutService,
-        { provide: AuthService, useValue: mockAuth }
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: currentUserSignal,
+            accessToken: accessTokenSignal,
+            isAuthenticated: () => !!(currentUserSignal() && accessTokenSignal()),
+            logout: logoutSpy
+          }
+        }
       ]
     });
 
     service = TestBed.inject(IdleTimeoutService);
   });
 
+  afterEach(() => {
+    service.ngOnDestroy();
+    sessionStorage.removeItem('vq_last_activity_at');
+  });
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
 
-  it('should not log out when unauthenticated on timeout', fakeAsync(() => {
-    mockAuth.isAuthenticated.and.returnValue(false);
-
+  it('should never log out unauthenticated visitors after 15m', fakeAsync(() => {
     service.startWatching();
-    // Advance time past 15 minutes
+    TestBed.flushEffects();
+
     tick(15 * 60 * 1000 + 1000);
 
-    expect(mockAuth.logout).not.toHaveBeenCalled();
+    expect(logoutSpy).not.toHaveBeenCalled();
   }));
 
-  it('should trigger logout when authenticated session reaches 15m inactivity', fakeAsync(() => {
-    mockAuth.isAuthenticated.and.returnValue(true);
-
+  it('should automatically start timer on login even without mouse movement', fakeAsync(() => {
     service.startWatching();
-    // Advance time past 15 minutes (900,000 ms)
+    TestBed.flushEffects();
+
+    // User signs in after startWatching() already ran on /login
+    currentUserSignal.set(mockUser);
+    accessTokenSignal.set('mock-jwt-token');
+    TestBed.flushEffects();
+
     tick(15 * 60 * 1000 + 100);
 
-    expect(mockAuth.logout).toHaveBeenCalledWith('idle');
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(logoutSpy).toHaveBeenCalledWith('idle');
+  }));
+
+  it('should log out immediately on mouse movement when waking up past 15m', fakeAsync(() => {
+    currentUserSignal.set(mockUser);
+    accessTokenSignal.set('expired-or-stale-jwt');
+    service.startWatching();
+    TestBed.flushEffects();
+
+    // Simulate laptop sleep: 20 minutes elapsed on real clock while JS timers were paused
+    sessionStorage.setItem('vq_last_activity_at', String(Date.now() - 20 * 60 * 1000));
+
+    window.dispatchEvent(new Event('mousemove'));
+
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(logoutSpy).toHaveBeenCalledWith('idle');
+  }));
+
+  it('should extend the countdown when user is active before 15m expires', fakeAsync(() => {
+    currentUserSignal.set(mockUser);
+    accessTokenSignal.set('mock-jwt-token');
+    service.startWatching();
+    TestBed.flushEffects();
+
+    // Active at minute 10
+    tick(10 * 60 * 1000);
+    window.dispatchEvent(new Event('click'));
+
+    // Minute 16 total (only 6m since last click) -> must NOT log out yet
+    tick(6 * 60 * 1000);
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    // Minute 26 total (16m since last click) -> MUST log out now
+    tick(10 * 60 * 1000);
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(logoutSpy).toHaveBeenCalledWith('idle');
   }));
 });

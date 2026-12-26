@@ -39,22 +39,26 @@ public class AgingWorker : BackgroundService
                 await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
 
                 // In scaled-out multi-replica deployments, acquire an atomic Redis leader lock
-                // so only one replica executes each 60-second aging tick against SQL Server.
+                // longer than SQL retry windows (120s) so slow serverless wake-ups never overlap.
+                string? lockValue = null;
+                IDatabase? lockDb = null;
                 if (_redis is { IsConnected: true })
                 {
                     try
                     {
-                        var redisDb = _redis.GetDatabase();
-                        var acquired = await redisDb.StringSetAsync(
+                        lockDb = _redis.GetDatabase();
+                        var candidateValue = $"{Environment.MachineName}:{Guid.NewGuid():N}";
+                        var acquired = await lockDb.StringSetAsync(
                             LeaderLockKey,
-                            Environment.MachineName,
-                            TimeSpan.FromSeconds(55),
+                            candidateValue,
+                            TimeSpan.FromSeconds(120),
                             When.NotExists);
 
                         if (!acquired)
                         {
                             continue;
                         }
+                        lockValue = candidateValue;
                     }
                     catch (Exception ex)
                     {
@@ -62,20 +66,39 @@ public class AgingWorker : BackgroundService
                     }
                 }
 
-                using (var scope = _serviceProvider.CreateScope())
+                try
                 {
-                    var doctorService = scope.ServiceProvider.GetRequiredService<IDoctorService>();
-
-                    // 1. Auto-sweep stale unvisited tokens from previous days
-                    await doctorService.ExpireStaleTokensAsync();
-
-                    // 2. Recalculate priority scores for waiting patients
-                    var hasChanges = await doctorService.RecalculateQueueScoresAsync();
-
-                    // 3. Only broadcast SignalR if scores actually changed (prevents broadcast spam)
-                    if (hasChanges)
+                    using (var scope = _serviceProvider.CreateScope())
                     {
-                        await _hubContext.Clients.All.SendAsync("QueueScoresRecalculated", DateTime.UtcNow, cancellationToken: stoppingToken);
+                        var doctorService = scope.ServiceProvider.GetRequiredService<IDoctorService>();
+
+                        // 1. Auto-sweep stale unvisited tokens from previous days
+                        await doctorService.ExpireStaleTokensAsync();
+
+                        // 2. Recalculate priority scores for waiting patients
+                        var hasChanges = await doctorService.RecalculateQueueScoresAsync();
+
+                        // 3. Only broadcast SignalR if scores actually changed (prevents broadcast spam)
+                        if (hasChanges)
+                        {
+                            await _hubContext.Clients.All.SendAsync("QueueScoresRecalculated", DateTime.UtcNow, cancellationToken: stoppingToken);
+                        }
+                    }
+                }
+                finally
+                {
+                    // Release lock immediately on completion only if this instance still owns it
+                    if (lockDb != null && lockValue != null)
+                    {
+                        try
+                        {
+                            const string releaseScript = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+                            await lockDb.ScriptEvaluateAsync(releaseScript, new RedisKey[] { LeaderLockKey }, new RedisValue[] { lockValue });
+                        }
+                        catch
+                        {
+                            // Lock will expire naturally after TTL
+                        }
                     }
                 }
             }

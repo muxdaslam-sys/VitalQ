@@ -47,7 +47,7 @@ public interface IDoctorService
     /// <summary>
     /// Re-broadcasts the melodic summon chime and room assignment to an already-called patient.
     /// </summary>
-    Task<QueueTokenResponse?> ResummonPatientAsync(Guid tokenId, Guid doctorId);
+    Task<QueueTokenResponse?> ResummonPatientAsync(Guid tokenId, Guid doctorId, bool isAdmin = false);
 
     #endregion
 

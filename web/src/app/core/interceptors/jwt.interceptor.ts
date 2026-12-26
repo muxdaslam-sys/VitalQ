@@ -43,6 +43,12 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
       // Check if this request has ALREADY been retried once
       const isRetry = req.headers.has('X-VitalQ-Retry');
 
+      // If another device replaced this session, force immediate logout without trying to refresh
+      if (error.status === 401 && error.headers?.get('X-Session-Replaced') === 'true') {
+        auth.forceLocalLogout('replaced');
+        return throwError(() => error);
+      }
+
       // Only attempt refresh if:
       // - Response is 401 Unauthorized
       // - Request is NOT already an auth refresh/login call

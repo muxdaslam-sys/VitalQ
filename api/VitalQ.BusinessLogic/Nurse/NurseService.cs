@@ -39,8 +39,7 @@ public class NurseService : INurseService
             return Enumerable.Empty<PatientSearchResult>();
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var patientQuery = _context.Patients
             .AsNoTracking()
@@ -132,8 +131,7 @@ public class NurseService : INurseService
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetPendingTriageQueueAsync(Guid? departmentId = null, Guid? nursingStationId = null)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
         var query = _context.QueueTokens
             .AsNoTracking()
             .Include(t => t.Patient)
@@ -309,8 +307,7 @@ public class NurseService : INurseService
     /// </summary>
     public async Task<NurseDashboardStatsResponse> GetDashboardStatsAsync(Guid? nursingStationId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         Guid? deptId = null;
         if (nursingStationId.HasValue && nursingStationId.Value != Guid.Empty)
@@ -419,8 +416,7 @@ public class NurseService : INurseService
             throw new KeyNotFoundException($"Doctor with ID '{doctorId}' was not found.");
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var tokens = await _context.QueueTokens
             .AsNoTracking()
@@ -478,8 +474,7 @@ public class NurseService : INurseService
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetPatientActiveTokensAsync(Guid patientId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var tokens = await _context.QueueTokens
             .AsNoTracking()
@@ -549,8 +544,7 @@ public class NurseService : INurseService
     /// </summary>
     public async Task<PatientQueuePositionResponse> GetPatientQueuePositionAsync(Guid tokenId)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var tomorrowUtc = todayUtc.AddDays(1);
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var token = await _context.QueueTokens
             .AsNoTracking()
@@ -730,8 +724,7 @@ public class NurseService : INurseService
             throw new InvalidOperationException($"Dr. {doctor.User.FullName} is currently on leave or inactive and cannot accept patient appointments.");
         }
 
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = ClinicTime.GetTodayUtcRange();
 
         var existingActiveToken = await _context.QueueTokens
             .AsNoTracking()

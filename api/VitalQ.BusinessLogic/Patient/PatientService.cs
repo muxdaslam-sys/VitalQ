@@ -312,8 +312,7 @@ public class PatientService : IPatientService
             throw new ArgumentException("The doctor does not belong to the selected department.");
 
         // 3. Sargable date range check for duplicate booking today
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = ClinicTime.GetTodayUtcRange();
 
         var alreadyBooked = await _context.QueueTokens
             .AsNoTracking()
@@ -357,8 +356,7 @@ public class PatientService : IPatientService
     /// </summary>
     public async Task<IEnumerable<QueueTokenResponse>> GetMyActiveTokensAsync(Guid currentUserId)
     {
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = ClinicTime.GetTodayUtcRange();
 
         var userPhone = await _context.Users
             .AsNoTracking()
@@ -406,8 +404,7 @@ public class PatientService : IPatientService
     /// </summary>
     public async Task<QueueTokenResponse?> GetPatientActiveTokenAsync(Guid patientId)
     {
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = ClinicTime.GetTodayUtcRange();
 
         var token = await _context.QueueTokens
             .AsNoTracking()
