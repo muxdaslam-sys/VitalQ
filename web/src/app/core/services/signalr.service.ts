@@ -24,6 +24,7 @@ export class SignalRService {
   private triageCompletedSubject = new Subject<QueueToken>();
   private scoresRecalculatedSubject = new Subject<string>();
   private doctorStatusChangedSubject = new Subject<{ doctorId: string; status: string }>();
+  private sessionReplacedSubject = new Subject<{ sessionId: string }>();
 
   /** Emitted whenever any patient books a new token in a monitored department */
   public onTokenBooked$: Observable<QueueToken> = this.tokenBookedSubject.asObservable();
@@ -43,6 +44,9 @@ export class SignalRService {
   /** Emitted whenever a physician's duty status (Available, Busy, OnLeave) is updated */
   public onDoctorStatusChanged$: Observable<{ doctorId: string; status: string }> = this.doctorStatusChangedSubject.asObservable();
 
+  /** Emitted when this user signs in on another device, replacing the current session */
+  public onSessionReplaced$: Observable<{ sessionId: string }> = this.sessionReplacedSubject.asObservable();
+
   /** Boolean flag tracking live WebSocket connection health */
   public isConnected = false;
 
@@ -54,6 +58,7 @@ export class SignalRService {
   private isNurseStationGroupActive = false;
   private isAdminGroupActive = false;
   private activeTokenGroupIds = new Set<string>();
+  private activeUserGroupId: string | null = null;
 
   /**
    * Initializes and starts the persistent WebSocket connection to the SignalR Hub.
@@ -103,6 +108,9 @@ export class SignalRService {
       for (const tokenId of this.activeTokenGroupIds) {
         await this.joinTokenGroup(tokenId);
       }
+      if (this.activeUserGroupId) {
+        await this.joinUserGroup(this.activeUserGroupId);
+      }
     });
 
     this.registerServerEvents();
@@ -128,6 +136,7 @@ export class SignalRService {
     this.isNurseStationGroupActive = false;
     this.isAdminGroupActive = false;
     this.activeTokenGroupIds.clear();
+    this.activeUserGroupId = null;
     if (this.hubConnection) {
       return this.hubConnection.stop().then(() => {
         this.isConnected = false;
@@ -222,6 +231,22 @@ export class SignalRService {
     }
   }
 
+  /** Subscribes this device to per-user session replacement alerts */
+  async joinUserGroup(userId: string): Promise<void> {
+    this.activeUserGroupId = userId.toLowerCase();
+    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
+      await this.hubConnection.invoke('JoinUserGroup', this.activeUserGroupId);
+    }
+  }
+
+  /** Unsubscribes from per-user session replacement alerts */
+  async leaveUserGroup(userId: string): Promise<void> {
+    this.activeUserGroupId = null;
+    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
+      await this.hubConnection.invoke('LeaveUserGroup', userId.toLowerCase());
+    }
+  }
+
   /**
    * Registers hub method listeners pushing events into local RxJS subjects.
    */
@@ -250,6 +275,10 @@ export class SignalRService {
 
     this.hubConnection.on('DoctorStatusChanged', (data: { doctorId: string; status: string }) => {
       this.doctorStatusChangedSubject.next(data);
+    });
+
+    this.hubConnection.on('SessionReplaced', (data: { sessionId: string }) => {
+      this.sessionReplacedSubject.next(data);
     });
   }
 }

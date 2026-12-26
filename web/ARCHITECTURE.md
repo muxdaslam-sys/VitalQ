@@ -13,12 +13,12 @@ vitalq-web/src/app/
 │
 ├── core/                  # SINGLETON INFRASTRUCTURE (Always eager, imported once)
 │   ├── guards/            # Route security (authGuard with /unauthorized 403 handling)
-│   ├── interceptors/      # HTTP middleware (jwtInterceptor with token refresh)
-│   └── services/          # Singleton business logic (Auth, Booking, Patient, SignalR, Toast, IdleTimeout)
+│   ├── interceptors/      # HTTP middleware (jwtInterceptor, serverStatusInterceptor)
+│   └── services/          # Singleton business logic (Auth, Booking, Patient, SignalR, Toast, IdleTimeout, ServerStatus)
 │
 ├── shared/                # REUSABLE CONTRACTS, ERROR PAGES & DUMB COMPONENTS
 │   ├── models/            # 1:1 Mirror of C# Backend DTOs & Domain Contracts
-│   ├── components/        # Presentational UI (e.g., BrandLogoComponent, TokenSlipComponent, ToastContainerComponent)
+│   ├── components/        # Presentational UI (BrandLogoComponent, TokenSlipComponent, ToastContainerComponent, ConnectionStatusOverlayComponent)
 │   ├── pages/             # Standalone 403/404 status views (ErrorPageComponent)
 │   └── utils/             # Shared HTTP cold-start detection & clinical formatting/UTC helpers
 │

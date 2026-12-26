@@ -91,4 +91,13 @@ public class QueueNotificationService : IQueueNotificationService
     {
         await _hubContext.Clients.All.SendAsync("DoctorStatusChanged", new { doctorId, status });
     }
+
+    /// <summary>
+    /// Broadcasts session replacement so older devices sign out immediately for privacy.
+    /// </summary>
+    public async Task NotifySessionReplacedAsync(Guid userId, string newSessionId)
+    {
+        var userGroup = $"user-{userId.ToString().ToLowerInvariant()}";
+        await _hubContext.Clients.Group(userGroup).SendAsync("SessionReplaced", new { sessionId = newSessionId });
+    }
 }

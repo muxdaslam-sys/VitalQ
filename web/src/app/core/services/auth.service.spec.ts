@@ -65,4 +65,16 @@ describe('AuthService', () => {
     sessionStorage.setItem('vq_token', mockJwt);
     expect(service.isTokenExpired()).toBeTrue();
   });
+
+  it('should clear session and navigate to login with replaced reason on forceLocalLogout', () => {
+    sessionStorage.setItem('vq_token', 'active-token');
+    sessionStorage.setItem('vq_user', JSON.stringify({ id: 'u1', username: 'doc', role: 'Doctor' }));
+
+    service.forceLocalLogout('replaced');
+
+    expect(sessionStorage.getItem('vq_token')).toBeNull();
+    expect(sessionStorage.getItem('vq_user')).toBeNull();
+    expect(mockSignalR.stopConnection).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'replaced' } });
+  });
 });

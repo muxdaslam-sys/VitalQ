@@ -135,6 +135,19 @@
         </p>
       </div>
 
+      <!-- Replaced Session Notice (Signed in on Another Device) -->
+      @if (replacedSessionNotice() && !errorMessage()) {
+        <div class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs font-medium text-amber-800 flex items-start gap-3">
+          <svg class="w-4 h-4 text-amber-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          <div class="flex-1">
+            <p class="font-bold text-amber-900">Signed Out: Account Opened Elsewhere</p>
+            <p class="mt-0.5 text-amber-700">Your account was signed in on another device. Only one active session is allowed at a time for patient privacy.</p>
+          </div>
+        </div>
+      }
+
       <!-- Idle Auto-Lock Notice -->
       @if (idleLockNotice() && !errorMessage()) {
         <div class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs font-medium text-amber-800 flex items-start gap-3">

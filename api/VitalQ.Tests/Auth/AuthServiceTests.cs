@@ -1,4 +1,8 @@
+using System.IdentityModel.Tokens.Jwt;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using VitalQ.BusinessLogic.Services;
 using VitalQ.Entities.DTOs;
 using VitalQ.Entities.Models;
@@ -125,5 +129,40 @@ public class AuthServiceTests
 
         // Assert
         result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task LoginAsync_SecondLogin_ReplacesActiveSessionIdInCacheAndLogoutClearsIt()
+    {
+        using var context = TestDbContextFactory.Create();
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "single.device",
+            Password = "Password123",
+            FullName = "Dr. Single",
+            Role = "Doctor",
+            PhoneNumber = "9998887777",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        await context.Users.AddAsync(user);
+        await context.SaveChangesAsync();
+
+        var cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var authService = new AuthService(context, CreateTestConfig(), cache);
+
+        var first = await authService.LoginAsync(new LoginRequest { Username = "single.device", Password = "Password123" });
+        var firstSid = new JwtSecurityTokenHandler().ReadJwtToken(first!.AccessToken).Claims.First(c => c.Type == "sid").Value;
+        (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().Be(firstSid);
+
+        var second = await authService.LoginAsync(new LoginRequest { Username = "single.device", Password = "Password123" });
+        var secondSid = new JwtSecurityTokenHandler().ReadJwtToken(second!.AccessToken).Claims.First(c => c.Type == "sid").Value;
+
+        secondSid.Should().NotBe(firstSid);
+        (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().Be(secondSid);
+
+        await authService.RevokeRefreshTokenAsync(user.Id);
+        (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().BeNull();
     }
 }

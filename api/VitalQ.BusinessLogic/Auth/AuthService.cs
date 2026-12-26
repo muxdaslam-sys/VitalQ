@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using VitalQ.BusinessLogic.Interfaces;
@@ -18,16 +19,20 @@ public class AuthService : IAuthService
 {
     private readonly VitalQDbContext _context;
     private readonly IConfiguration _config;
+    private readonly IDistributedCache? _distributedCache;
     private readonly SymmetricSecurityKey _key;
     private readonly SigningCredentials _creds;
     private readonly int _durationInMinutes;
     private readonly string _issuer;
     private readonly string _audience;
 
-    public AuthService(VitalQDbContext context, IConfiguration config)
+    public static string GetActiveSessionCacheKey(Guid userId) => $"ActiveSession:{userId:N}";
+
+    public AuthService(VitalQDbContext context, IConfiguration config, IDistributedCache? distributedCache = null)
     {
         _context = context;
         _config = config;
+        _distributedCache = distributedCache;
 
         // Pre-cache key and signing credentials once on startup for maximum throughput
         var keyString = _config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
@@ -88,12 +93,24 @@ public class AuthService : IAuthService
     /// </summary>
     public async Task<bool> RevokeRefreshTokenAsync(Guid userId)
     {
+        if (!_context.Database.IsRelational())
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            await ClearActiveSessionSafeAsync(userId);
+            if (user == null) return false;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
         var rowsAffected = await _context.Users
             .Where(u => u.Id == userId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.RefreshToken, (string?)null)
                 .SetProperty(u => u.RefreshTokenExpiryTime, (DateTime?)null));
 
+        await ClearActiveSessionSafeAsync(userId);
         return rowsAffected > 0;
     }
 
@@ -121,11 +138,14 @@ public class AuthService : IAuthService
     /// </summary>
     public AuthResponse GenerateToken(User user)
     {
-        var accessToken = CreateJwtToken(user);
+        var sessionId = Guid.NewGuid().ToString("N");
+        var accessToken = CreateJwtToken(user, sessionId);
         var refreshToken = Guid.NewGuid().ToString("N");
 
         user.RefreshToken = refreshToken;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+
+        StoreActiveSessionSafe(user.Id, sessionId);
 
         return new AuthResponse
         {
@@ -136,14 +156,15 @@ public class AuthService : IAuthService
         };
     }
 
-    private string CreateJwtToken(User user)
+    private string CreateJwtToken(User user, string sessionId)
     {
         var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.Username),
             new Claim(ClaimTypes.Role, user.Role),
-            new Claim("fullName", user.FullName)
+            new Claim("fullName", user.FullName),
+            new Claim("sid", sessionId)
         };
 
         if (user.NursingStationId.HasValue)
@@ -160,6 +181,38 @@ public class AuthService : IAuthService
         );
 
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private void StoreActiveSessionSafe(Guid userId, string sessionId)
+    {
+        if (_distributedCache == null) return;
+        try
+        {
+            _distributedCache.SetString(
+                GetActiveSessionCacheKey(userId),
+                sessionId,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7)
+                });
+        }
+        catch
+        {
+            // Fail open so cache blips never block hospital logins
+        }
+    }
+
+    private async Task ClearActiveSessionSafeAsync(Guid userId)
+    {
+        if (_distributedCache == null) return;
+        try
+        {
+            await _distributedCache.RemoveAsync(GetActiveSessionCacheKey(userId));
+        }
+        catch
+        {
+            // Non-blocking cleanup
+        }
     }
 
     private static UserResponse MapUser(User user) => new()

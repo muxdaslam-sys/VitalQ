@@ -1,6 +1,6 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
-[![Tests](https://img.shields.io/badge/Tests-117%2F117%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
+[![Tests](https://img.shields.io/badge/Tests-128%2F128%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.2.0)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
@@ -97,22 +97,23 @@ Modular Azure Bicep templates provision and configure:
 
 ---
 
-## Automated Testing (`117 / 117` Passing)
+## Automated Testing (`128 / 128` Passing)
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           117 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           128 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
-| BACKEND xUNIT & INTEGRATION (78)   | FRONTEND JASMINE (32)   | PLAYWRIGHT E2E (7)      |
-| - Auth, Admin, Doctor, Nurse,      | - AuthService (4)       | - Auth RBAC Gate (1)    |
+| BACKEND xUNIT & INTEGRATION (82)   | FRONTEND JASMINE (39)   | PLAYWRIGHT E2E (7)      |
+| - Auth, Admin, Doctor, Nurse,      | - AuthService (5)       | - Auth RBAC Gate (1)    |
 |   Patient & Public Unit Tests      | - AuthGuard (3)         | - Patient Portal (1)    |
 | - WebApplicationFactory HTTP &     | - ErrorPage (2)         | - Nurse Station (1)     |
 |   Rate-Limiting Integration Tests  | - TokenSlip (2)         | - Doctor Chamber (1)    |
 | - PriorityScore & MRN Algorithms   | - CompleteModal (4)     | - Public Tracker (1)    |
 | - Concurrency & Scale Stress (4)   | - SkipModal (5)         | - Session Isolation (1) |
 | - DbInitializer & Health Check (4) | - ToastService (5)      | - 404/403 & Idle (1)    |
-|                                    | - IdleTimeout (3)       |                         |
+|                                    | - IdleTimeout (5)       |                         |
 |                                    | - ClinicalFormat (4)    |                         |
+|                                    | - ServerStatus (4)      |                         |
 +------------------------------------+-------------------------+-------------------------+
 ```
 
@@ -151,10 +152,10 @@ docker compose up --build
 
 ### Execute Test Suites
 ```bash
-# Backend: 78 xUnit unit, stress, and HTTP integration tests
+# Backend: 82 xUnit unit, stress, and HTTP integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
-# Frontend: 32 Jasmine unit tests (headless Chrome)
+# Frontend: 39 Jasmine unit tests (headless Chrome)
 npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
 # End-to-End: 7 Microsoft Playwright clinical journey tests (Chromium)

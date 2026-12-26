@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,10 +15,12 @@ namespace VitalQ.API.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IQueueNotificationService? _notificationService;
 
-    public AuthController(IAuthService authService)
+    public AuthController(IAuthService authService, IQueueNotificationService? notificationService = null)
     {
         _authService = authService;
+        _notificationService = notificationService;
     }
 
     #region 1. Authentication & Session Initiation
@@ -37,6 +40,24 @@ public class AuthController : ControllerBase
         if (!string.IsNullOrEmpty(result.RefreshToken))
         {
             SetCookie(result.RefreshToken);
+        }
+
+        // Notify any older open device belonging to this user so it signs out immediately
+        if (_notificationService != null && !string.IsNullOrEmpty(result.AccessToken))
+        {
+            try
+            {
+                var jwt = new JwtSecurityTokenHandler().ReadJwtToken(result.AccessToken);
+                var sid = jwt.Claims.FirstOrDefault(c => c.Type == "sid")?.Value;
+                if (!string.IsNullOrEmpty(sid))
+                {
+                    await _notificationService.NotifySessionReplacedAsync(result.User.Id, sid);
+                }
+            }
+            catch
+            {
+                // Non-blocking notification; backup Redis sid check still enforces single session
+            }
         }
 
         return Ok(result);

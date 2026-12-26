@@ -63,4 +63,15 @@ public class QueueHub : Hub
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, "admin-dashboard");
     }
+
+    // Per-user session channel used to sign out older devices on concurrent login
+    public async Task JoinUserGroup(string userId)
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"user-{userId.ToLowerInvariant()}");
+    }
+
+    public async Task LeaveUserGroup(string userId)
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"user-{userId.ToLowerInvariant()}");
+    }
 }
