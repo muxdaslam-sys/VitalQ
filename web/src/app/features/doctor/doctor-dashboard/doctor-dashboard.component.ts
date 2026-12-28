@@ -16,7 +16,6 @@
 
 import { Component, OnInit, OnDestroy, HostListener, ElementRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subscription, Subject, timer } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -40,7 +39,6 @@ import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
   standalone: true,
   imports: [
     CommonModule,
-    FormsModule,
     CompleteConsultationModalComponent,
     SkipPatientModalComponent,
     PatientHistoryDrawerComponent,

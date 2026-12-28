@@ -41,7 +41,7 @@ import { TokenSlipComponent } from '../../../shared/components/token-slip/token-
 import { formatDoctorName, formatRoomLabel, formatUtcTime, parseUtcTimestamp } from '../../../shared/utils/clinical-format.util';
 
 import { QueueToken } from '../../../shared/models/queue.model';
-import { TriageRequest, PatientSearchResult } from '../../../shared/models/triage.model';
+import { PatientSearchResult } from '../../../shared/models/triage.model';
 import {
   NurseDashboardStatsResponse,
   DoctorQueueSummaryDto,

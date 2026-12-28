@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using VitalQ.BusinessLogic.Interfaces;
 using VitalQ.Entities.DTOs;
@@ -16,11 +17,16 @@ public class PatientController : ControllerBase
 {
     private readonly IPatientService _patientService;
     private readonly IQueueNotificationService _notificationService;
+    private readonly IDoctorService? _doctorService;
 
-    public PatientController(IPatientService patientService, IQueueNotificationService notificationService)
+    public PatientController(
+        IPatientService patientService,
+        IQueueNotificationService notificationService,
+        IDoctorService? doctorService = null)
     {
         _patientService = patientService;
         _notificationService = notificationService;
+        _doctorService = doctorService;
     }
 
     #region 1. Demographics & Family Profiles
@@ -31,6 +37,7 @@ public class PatientController : ControllerBase
     /// Sets an HttpOnly refresh token cookie and returns JWT access token for immediate login.
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting("RegisterLimiter")]
     [HttpPost("self-register")]
     public async Task<IActionResult> SelfRegister([FromBody] SelfRegisterRequest request)
     {
@@ -39,15 +46,17 @@ public class PatientController : ControllerBase
             var result = await _patientService.SelfRegisterAsync(request);
             if (!string.IsNullOrEmpty(result.RefreshToken))
             {
-                // Set secure HttpOnly cookie for silent background token rotation
+                // Set secure HttpOnly cookie with Path=/ so /api/auth/refresh and /api/auth/logout receive it
                 Response.Cookies.Append("refreshToken", result.RefreshToken, new CookieOptions
                 {
                     HttpOnly = true,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict,
-                    Expires = DateTime.UtcNow.AddDays(7)
+                    Secure = Request.IsHttps,
+                    SameSite = SameSiteMode.Lax,
+                    Expires = DateTime.UtcNow.AddDays(7),
+                    Path = "/"
                 });
             }
+            result.RefreshToken = null;
             return Ok(result);
         }
         catch (InvalidOperationException ex)
@@ -119,6 +128,11 @@ public class PatientController : ControllerBase
     [HttpGet("profile/{id:guid}")]
     public async Task<IActionResult> GetProfile(Guid id)
     {
+        if (!await IsAuthorizedForPatientAsync(id))
+        {
+            return Forbid();
+        }
+
         var patient = await _patientService.GetPatientByIdAsync(id);
         if (patient == null)
         {
@@ -135,6 +149,11 @@ public class PatientController : ControllerBase
     [HttpPut("profile/{id:guid}")]
     public async Task<IActionResult> UpdateProfile(Guid id, [FromBody] UpdatePatientRequest request)
     {
+        if (!await IsAuthorizedForPatientAsync(id))
+        {
+            return Forbid();
+        }
+
         try
         {
             var result = await _patientService.UpdatePatientAsync(id, request);
@@ -172,7 +191,10 @@ public class PatientController : ControllerBase
     public async Task<IActionResult> BookAppointment([FromBody] BookTokenRequest request)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var currentUserId);
+        if (!Guid.TryParse(userIdStr, out var currentUserId))
+        {
+            return Unauthorized();
+        }
 
         // If patient ID not passed, default to caller's self profile
         if (request.PatientId == Guid.Empty && currentUserId != Guid.Empty)
@@ -258,6 +280,11 @@ public class PatientController : ControllerBase
             return NotFound(new { message = "No patient profile found for current user." });
         }
 
+        if (!await IsAuthorizedForPatientAsync(patientId))
+        {
+            return Forbid();
+        }
+
         var token = await _patientService.GetPatientActiveTokenAsync(patientId);
         if (token == null)
         {
@@ -337,8 +364,37 @@ public class PatientController : ControllerBase
     [HttpGet("history/{patientId:guid}")]
     public async Task<IActionResult> GetPatientVisitHistory(Guid patientId)
     {
+        if (!await IsAuthorizedForPatientAsync(patientId))
+        {
+            return Forbid();
+        }
+
         var history = await _patientService.GetPatientVisitHistoryAsync(patientId);
         return Ok(history);
+    }
+
+    private async Task<bool> IsAuthorizedForPatientAsync(Guid patientId)
+    {
+        if (User.IsInRole("Admin") || User.IsInRole("Nurse"))
+        {
+            return true;
+        }
+
+        var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(userIdStr, out var callerUserId))
+        {
+            return false;
+        }
+
+        if (User.IsInRole("Doctor"))
+        {
+            if (_doctorService == null) return false;
+            var doctor = await _doctorService.GetDoctorByUserIdAsync(callerUserId);
+            if (doctor == null) return false;
+            return await _doctorService.HasDoctorSeenPatientAsync(doctor.Id, patientId);
+        }
+
+        return await _patientService.CanUserAccessPatientAsync(callerUserId, patientId);
     }
 
     #endregion

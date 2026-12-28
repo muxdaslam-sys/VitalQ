@@ -18,7 +18,6 @@ import { Subscription, timer } from 'rxjs';
 import { BookingService } from '../../../core/services/booking.service';
 import { SignalRService } from '../../../core/services/signalr.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { AuthService } from '../../../core/services/auth.service';
 import { QueueToken } from '../../../shared/models/queue.model';
 import { TeleportToBodyDirective } from '../../../shared/directives/teleport.directive';
 import { TokenSlipComponent } from '../../../shared/components/token-slip/token-slip.component';
@@ -35,13 +34,9 @@ import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
 export class PatientDashboardComponent implements OnInit, OnDestroy {
   //#region 1. Dependencies & Injected Services
 
-  /** Expose Math object for template math expressions */
-  protected readonly Math = Math;
-
   private bookingService = inject(BookingService);
   private signalR = inject(SignalRService);
   private toast = inject(ToastService);
-  auth = inject(AuthService);
 
   //#endregion
 
@@ -83,9 +78,6 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
     const id = this.selectedTokenId();
     return list.find(t => t.id === id) || (list.length > 0 ? list[0] : null);
   });
-
-  /** Total count of active tokens today */
-  activeTokenCount = computed(() => this.tokens().length);
 
   //#endregion
 
@@ -324,18 +316,6 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
       case 'Expired': return 'bg-slate-100 text-slate-700 border border-slate-300 font-bold';
       case 'Skipped': return 'bg-amber-100 text-amber-900 border border-amber-300 font-bold';
       default: return 'bg-slate-100 text-slate-700 border border-slate-200 font-bold';
-    }
-  }
-
-  /**
-   * Returns CSS class configuration for clinical urgency triage badges.
-   */
-  getTriageBadgeClass(level?: string): string {
-    switch (level) {
-      case 'Red': return 'bg-rose-50 text-rose-700 border border-rose-200';
-      case 'Yellow': return 'bg-amber-50 text-amber-700 border border-amber-200';
-      case 'Green': return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      default: return 'bg-teal-50 text-teal-700 border border-teal-200';
     }
   }
 

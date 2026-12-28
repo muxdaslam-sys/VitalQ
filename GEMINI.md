@@ -1,9 +1,9 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-12-26  
+> **Last Updated**: 2026-12-28  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
-> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 84 xUnit/Integration Tests)  
+> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 88 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 39 Jasmine Tests & 7 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
@@ -11,7 +11,7 @@
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
-> **Test Coverage**: 130 Automated Tests Across the Stack (84 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
+> **Test Coverage**: 134 Automated Tests Across the Stack (88 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
 > **Release Tag**: `v1.3.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
@@ -227,7 +227,7 @@ VitalQ/
 Whenever modifying or analyzing this codebase, every AI agent must strictly follow these rules:
 
 1. **Zero Em/En Dashes**: Never use em dashes or en dashes anywhere in text, documentation, comments, commit messages, or code. Use standard hyphens `-` or colons `:`.
-2. **Preserve 100% Test Pass Rate**: All 130 automated tests (84 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
+2. **Preserve 100% Test Pass Rate**: All 134 automated tests (88 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
    - Backend: `dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --no-restore`
    - Frontend: `npm --prefix web test -- --watch=false`
    - End-to-End: `npm --prefix web run e2e`
@@ -247,6 +247,8 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 9. **Automatic Documentation Updates on Completion**: Automatically audit and update all repository Markdown files (`GEMINI.md`, `README.md`, `web/ARCHITECTURE.md`, `web/README.md`, and local `PROJECT_STATE.md`) - including top badges, release tags, folder trees, routes, features, and test scorecards - before closing any task or PR, while keeping internal billing or Azure configuration settings out of public docs.
 10. **Plain, Easy-to-Understand Explanations**: Whenever explaining anything to the user (bugs, architecture, Azure behavior, trade-offs, or plans), always use simple, everyday language with full step-by-step explanations and real-world examples so the user can understand everything clearly. Avoid unexplained technical jargon; when a technical term or file name is needed, explain in plain words what it means and why it matters.
 11. **Clean Up Dead & Unused Code Safely**: Whenever modifying code, actively remove unused imports, duplicate helpers, unreachable code, obsolete comments, and truly unused files related to the change. Never guess: verify across the full codebase (templates, tests, configs, and scripts) that an item is unused before deleting it, keep database migrations and active history intact, and re-run all affected builds and tests afterward to prove zero regressions.
+12. **Mandatory End-to-End Impact & Production-Quality Check**: After every code, config, or architecture change, check the entire project end-to-end before declaring the task complete - including all 4 portals (Patient, Nurse, Doctor, Admin), Public Tracker, Auth, SignalR events/groups, API contracts & DTOs, database queries/indexes/concurrency, Nginx/Azure proxy behavior (headers, cookies, CORS, rate limits, scale-to-zero), security, and performance (no N+1 queries, race conditions, or memory/subscription leaks). Hold every change to production-level quality and high performance, proactively report any risk, edge case, or potential failure in plain language to the user, and re-run all relevant builds and tests (backend, frontend, and E2E) to prove nothing broke.
+13. **Branch & Pull Request Workflow Only**: Never commit or push changes directly to `main` (which triggers live Azure production deployment). Always create a `feat/...`, `fix/...`, or `perf/...` branch, commit changes there, push the branch to GitHub, open a Pull Request targeting `main`, and wait for all CI checks (tests, CodeQL, Gitleaks, Trivy, Bicep, E2E) to pass and user approval before merging.
 
 ---
 

@@ -29,13 +29,14 @@ public class PublicService : IPublicService
 
     /// <summary>
     /// Returns active clinical departments. Cached in L1 Memory (2 min) and L2 Redis (5 min).
+    /// Excludes internal sequence counters.
     /// </summary>
-    public async Task<IEnumerable<DepartmentResponse>> GetActiveDepartmentsAsync()
+    public async Task<IEnumerable<PublicDepartmentResponse>> GetActiveDepartmentsAsync()
     {
         const string cacheKey = "ActiveDepartments";
 
         // 1. Check L1 Memory Cache
-        if (_cache.TryGetValue(cacheKey, out IEnumerable<DepartmentResponse>? memCached) && memCached != null)
+        if (_cache.TryGetValue(cacheKey, out IEnumerable<PublicDepartmentResponse>? memCached) && memCached != null)
         {
             return memCached;
         }
@@ -48,7 +49,7 @@ public class PublicService : IPublicService
                 var redisData = await _distributedCache.GetStringAsync(cacheKey);
                 if (!string.IsNullOrEmpty(redisData))
                 {
-                    var distributedCached = JsonSerializer.Deserialize<List<DepartmentResponse>>(redisData);
+                    var distributedCached = JsonSerializer.Deserialize<List<PublicDepartmentResponse>>(redisData);
                     if (distributedCached != null)
                     {
                         _cache.Set(cacheKey, distributedCached, TimeSpan.FromMinutes(1));
@@ -67,15 +68,13 @@ public class PublicService : IPublicService
             .AsNoTracking()
             .Where(d => d.IsActive)
             .OrderBy(d => d.Name)
-            .Select(d => new DepartmentResponse
+            .Select(d => new PublicDepartmentResponse
             {
                 Id = d.Id,
                 Code = d.Code,
                 Name = d.Name,
                 LocationFloor = d.LocationFloor,
-                LastTokenNumber = d.LastTokenNumber,
-                IsActive = d.IsActive,
-                CreatedAtUtc = d.CreatedAtUtc
+                IsActive = d.IsActive
             })
             .ToListAsync();
 
@@ -102,14 +101,15 @@ public class PublicService : IPublicService
     }
 
     /// <summary>
-    /// Returns on-duty doctors in a department. Cached in L1 Memory (1 min) and L2 Redis (3 min).
+    /// Returns active on-duty doctors in an active department. Cached in L1 Memory (1 min) and L2 Redis (3 min).
+    /// Excludes usernames, passwords, and personal phone numbers.
     /// </summary>
-    public async Task<IEnumerable<DoctorResponse>> GetAvailableDoctorsAsync(Guid departmentId)
+    public async Task<IEnumerable<PublicDoctorResponse>> GetAvailableDoctorsAsync(Guid departmentId)
     {
         var cacheKey = $"AvailableDoctors_{departmentId}";
 
         // 1. Check L1 Memory Cache
-        if (_cache.TryGetValue(cacheKey, out IEnumerable<DoctorResponse>? memCached) && memCached != null)
+        if (_cache.TryGetValue(cacheKey, out IEnumerable<PublicDoctorResponse>? memCached) && memCached != null)
         {
             return memCached;
         }
@@ -122,7 +122,7 @@ public class PublicService : IPublicService
                 var redisData = await _distributedCache.GetStringAsync(cacheKey);
                 if (!string.IsNullOrEmpty(redisData))
                 {
-                    var distributedCached = JsonSerializer.Deserialize<List<DoctorResponse>>(redisData);
+                    var distributedCached = JsonSerializer.Deserialize<List<PublicDoctorResponse>>(redisData);
                     if (distributedCached != null)
                     {
                         _cache.Set(cacheKey, distributedCached, TimeSpan.FromSeconds(30));
@@ -139,23 +139,21 @@ public class PublicService : IPublicService
         // 3. L3 Database Query
         var doctors = await _context.Doctors
             .AsNoTracking()
-            .Where(d => d.DepartmentId == departmentId && d.Status == "Available")
-            .Include(d => d.User)
-            .Include(d => d.Department)
-            .Select(d => new DoctorResponse
+            .Where(d => d.DepartmentId == departmentId
+                     && d.Status == "Available"
+                     && d.User.IsActive
+                     && d.Department.IsActive)
+            .OrderBy(d => d.User.FullName)
+            .Select(d => new PublicDoctorResponse
             {
                 Id = d.Id,
-                UserId = d.UserId,
                 DoctorName = d.User.FullName,
-                Username = d.User.Username,
-                PhoneNumber = d.User.PhoneNumber,
                 DepartmentId = d.DepartmentId,
                 DepartmentName = d.Department.Name,
                 Specialization = d.Specialization,
                 RoomNumber = d.RoomNumber,
                 Status = d.Status,
-                AvgConsultationMinutes = d.AvgConsultationMinutes,
-                CreatedAtUtc = d.CreatedAtUtc
+                AvgConsultationMinutes = d.AvgConsultationMinutes
             })
             .ToListAsync();
 
@@ -182,10 +180,9 @@ public class PublicService : IPublicService
     }
 
     /// <summary>
-    /// Public slip tracker: Allows patients holding a paper slip to view their live status on Mobile or PC.
-    /// Computes accurate patients ahead and estimated wait minutes.
+    /// Public slip tracker: Returns privacy-safe wayfinding status only (no phone, full name, vitals, or clinical notes).
     /// </summary>
-    public async Task<QueueTokenResponse?> TrackTokenAsync(string tokenNumber)
+    public async Task<PublicTokenTrackerResponse?> TrackTokenAsync(string tokenNumber)
     {
         if (string.IsNullOrWhiteSpace(tokenNumber)) return null;
 
@@ -194,15 +191,13 @@ public class PublicService : IPublicService
             .AsNoTracking()
             .Include(t => t.Patient)
             .Include(t => t.Doctor).ThenInclude(d => d.User)
-            .Include(t => t.Doctor).ThenInclude(d => d.Department).ThenInclude(dept => dept.NursingStations)
             .Include(t => t.Department).ThenInclude(dept => dept.NursingStations)
-            .Include(t => t.TriageAssessment).ThenInclude(ta => ta!.NurseUser)
             .Include(t => t.TriageAssessment).ThenInclude(ta => ta!.NursingStation)
             .FirstOrDefaultAsync(t => t.TokenNumber == tokenNumber.Trim() && t.BookedAtUtc >= today && t.BookedAtUtc < tomorrow);
 
         if (token == null) return null;
 
-        var res = MapToResponse(token, token.Patient!, token.Doctor!);
+        var res = MapToPublicResponse(token, token.Patient!, token.Doctor!);
 
         // Compute dynamic queue wait metrics
         if (token.Status == "Waiting")
@@ -228,21 +223,20 @@ public class PublicService : IPublicService
         return res;
     }
 
-    private static QueueTokenResponse MapToResponse(QueueToken t, Patient p, Doctor d)
+    private static PublicTokenTrackerResponse MapToPublicResponse(QueueToken t, Patient p, Doctor d)
     {
-        var station = t.TriageAssessment?.NursingStation 
-            ?? d.Department?.NursingStations?.FirstOrDefault(s => s.IsActive)
+        var station = t.TriageAssessment?.NursingStation
             ?? t.Department?.NursingStations?.FirstOrDefault(s => s.IsActive);
 
         var stationName = station?.StationName ?? "Nursing Triage Desk";
-        var stationFloor = station?.LocationFloor ?? d.Department?.LocationFloor ?? t.Department?.LocationFloor ?? "Floor 1";
+        var stationFloor = station?.LocationFloor ?? t.Department?.LocationFloor ?? "Floor 1";
         var room = d.RoomNumber ?? string.Empty;
         var doctorName = d.User?.FullName ?? string.Empty;
 
         var nextStepInstruction = t.Status switch
         {
             "Booked" => $"Please report to {stationName} ({stationFloor}) for Vital Signs Intake.",
-            "Waiting" => $"Vitals recorded ({t.TriageAssessment?.TriageLevel ?? "Green"}). Please wait in the lounge outside Room {room} ({stationFloor}).",
+            "Waiting" => $"Please wait in the lounge outside Room {room} ({stationFloor}).",
             "Called" => $"Please enter Room {room} for your consultation with Dr. {doctorName}.",
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",
             "Cancelled" => "Appointment was cancelled.",
@@ -259,42 +253,25 @@ public class PublicService : IPublicService
             else if (t.ConsultationNotes.Contains("Call 1 of 3")) skipCount = 1;
         }
 
-        return new QueueTokenResponse
+        return new PublicTokenTrackerResponse
         {
             Id = t.Id,
             TokenNumber = t.TokenNumber,
-            PatientId = p.Id,
-            PatientName = p.FullName,
-            PatientPhone = p.PhoneNumber,
+            PatientName = PublicTokenTrackerResponse.MaskName(p.FullName),
             DepartmentId = d.DepartmentId,
-            DepartmentName = d.Department?.Name ?? t.Department?.Name ?? string.Empty,
-            DepartmentCode = d.Department?.Code ?? t.Department?.Code ?? string.Empty,
+            DepartmentName = t.Department?.Name ?? string.Empty,
+            DepartmentCode = t.Department?.Code ?? string.Empty,
             DoctorId = d.Id,
             DoctorName = doctorName,
             RoomNumber = room,
             Status = t.Status,
-            PriorityScore = t.PriorityScore,
-            BaseWeight = t.BaseWeight,
-            TriageLevel = t.TriageAssessment?.TriageLevel,
-            SpO2 = t.TriageAssessment?.SpO2,
-            SystolicBp = t.TriageAssessment?.SystolicBp,
-            DiastolicBp = t.TriageAssessment?.DiastolicBp,
-            HeartRate = t.TriageAssessment?.HeartRate,
-            Temperature = t.TriageAssessment?.Temperature,
-            PainScale = t.TriageAssessment?.PainScale,
-            NurseNotes = t.TriageAssessment?.NurseNotes,
-            NurseName = t.TriageAssessment?.NurseUser?.FullName,
             SkipCount = skipCount,
-            NursingStationId = station?.Id,
             NursingStationName = stationName,
             LocationFloor = stationFloor,
             NextStepInstruction = nextStepInstruction,
             BookedAtUtc = t.BookedAtUtc,
-            TriagedAtUtc = t.TriagedAtUtc,
             CalledAtUtc = t.CalledAtUtc,
-            CompletedAtUtc = t.CompletedAtUtc,
-            ConsultationNotes = t.ConsultationNotes,
-            RowVersion = t.RowVersion ?? Array.Empty<byte>()
+            CompletedAtUtc = t.CompletedAtUtc
         };
     }
 }

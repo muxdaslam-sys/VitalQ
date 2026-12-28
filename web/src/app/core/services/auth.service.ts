@@ -101,6 +101,7 @@ export class AuthService {
       }),
       catchError(err => {
         // Centralized single session cleanup & redirect (prevents duplicate logout bursts)
+        this.signalR.stopConnection?.();
         this.clearSession();
         this.router.navigate(['/login']);
         return throwError(() => err);

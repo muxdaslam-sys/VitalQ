@@ -334,6 +334,31 @@ public class DoctorServiceSafetyTests
     }
 
     [Fact]
+    public async Task HasDoctorSeenPatientAsync_ReturnsTrueOnlyForAssignedPatient()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var otherDoctorId = Guid.NewGuid();
+
+        await context.QueueTokens.AddAsync(new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-777",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Completed",
+            BookedAtUtc = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        (await service.HasDoctorSeenPatientAsync(doctor.Id, patient.Id)).Should().BeTrue();
+        (await service.HasDoctorSeenPatientAsync(otherDoctorId, patient.Id)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task RequeuePatientAsync_SkippedPatient_RequeuesBackToWaitingWithStrikePreserved()
     {
         // Arrange

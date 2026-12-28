@@ -17,12 +17,18 @@ public class NurseController : ControllerBase
     private readonly INurseService _nurseService;
     private readonly IDoctorService _doctorService;
     private readonly IQueueNotificationService _notificationService;
+    private readonly ILogger<NurseController>? _logger;
 
-    public NurseController(INurseService nurseService, IDoctorService doctorService, IQueueNotificationService notificationService)
+    public NurseController(
+        INurseService nurseService,
+        IDoctorService doctorService,
+        IQueueNotificationService notificationService,
+        ILogger<NurseController>? logger = null)
     {
         _nurseService = nurseService;
         _doctorService = doctorService;
         _notificationService = notificationService;
+        _logger = logger;
     }
 
     #region 1. Patient Lookup & Identification
@@ -47,17 +53,18 @@ public class NurseController : ControllerBase
     [HttpGet("triage/pending")]
     public async Task<IActionResult> GetPendingTriage([FromQuery] Guid? departmentId = null, [FromQuery] Guid? nursingStationId = null)
     {
-        // Enforce SBAC: If the caller is a Nurse with an assigned station, scope to their station
-        if (User.IsInRole("Nurse"))
+        var (allowed, stationId, scopedDeptId) = await ResolveCallerStationScopeAsync(nursingStationId);
+        if (!allowed)
         {
-            var stationClaim = User.FindFirst("nursingStationId")?.Value;
-            if (Guid.TryParse(stationClaim, out var assignedStationId))
-            {
-                nursingStationId = assignedStationId;
-            }
+            return Forbid();
         }
 
-        var result = await _nurseService.GetPendingTriageQueueAsync(departmentId, nursingStationId);
+        if (scopedDeptId.HasValue && departmentId.HasValue && departmentId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
+        }
+
+        var result = await _nurseService.GetPendingTriageQueueAsync(scopedDeptId ?? departmentId, stationId);
         return Ok(result);
     }
 
@@ -68,16 +75,26 @@ public class NurseController : ControllerBase
     public async Task<IActionResult> SubmitTriage(Guid id, [FromBody] TriageRequest request)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var nurseUserId);
-
-        // Enforce SBAC: Stamp the assessment with the nurse's assigned station
-        if (User.IsInRole("Nurse"))
+        if (!Guid.TryParse(userIdStr, out var nurseUserId))
         {
-            var stationClaim = User.FindFirst("nursingStationId")?.Value;
-            if (Guid.TryParse(stationClaim, out var assignedStationId))
-            {
-                request.NursingStationId = assignedStationId;
-            }
+            return Unauthorized();
+        }
+
+        var (allowed, stationId, scopedDeptId) = await ResolveCallerStationScopeAsync(request.NursingStationId);
+        if (!allowed)
+        {
+            return Forbid();
+        }
+
+        if (stationId.HasValue && !User.IsInRole("Admin"))
+        {
+            request.NursingStationId = stationId.Value;
+        }
+
+        var tokenDeptId = await _nurseService.GetTokenDepartmentIdAsync(id);
+        if (tokenDeptId.HasValue && scopedDeptId.HasValue && tokenDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
         }
 
         try
@@ -102,8 +119,9 @@ public class NurseController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while recording vital signs for token {TokenId}", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while recording vital signs." });
         }
     }
@@ -115,6 +133,35 @@ public class NurseController : ControllerBase
     [HttpGet("triage/{id:guid}")]
     public async Task<IActionResult> GetTriageAssessment(Guid id)
     {
+        if (!User.IsInRole("Admin"))
+        {
+            if (User.IsInRole("Doctor"))
+            {
+                var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (!Guid.TryParse(userIdStr, out var callerUserId))
+                {
+                    return Unauthorized();
+                }
+
+                var ownerDoctorUserId = await _nurseService.GetTokenDoctorUserIdAsync(id);
+                if (ownerDoctorUserId.HasValue && ownerDoctorUserId.Value != callerUserId)
+                {
+                    return Forbid();
+                }
+            }
+            else if (User.IsInRole("Nurse"))
+            {
+                var (allowed, _, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+                if (!allowed) return Forbid();
+
+                var tokenDeptId = await _nurseService.GetTokenDepartmentIdAsync(id);
+                if (tokenDeptId.HasValue && scopedDeptId.HasValue && tokenDeptId.Value != scopedDeptId.Value)
+                {
+                    return Forbid();
+                }
+            }
+        }
+
         var result = await _nurseService.GetTriageAssessmentAsync(id);
         if (result == null)
         {
@@ -133,14 +180,10 @@ public class NurseController : ControllerBase
     [HttpGet("dashboard/stats")]
     public async Task<IActionResult> GetDashboardStats()
     {
-        Guid? stationId = null;
-        if (User.IsInRole("Nurse"))
+        var (allowed, stationId, _) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed)
         {
-            var stationClaim = User.FindFirst("nursingStationId")?.Value;
-            if (Guid.TryParse(stationClaim, out var parsedStationId))
-            {
-                stationId = parsedStationId;
-            }
+            return Forbid();
         }
 
         var result = await _nurseService.GetDashboardStatsAsync(stationId);
@@ -153,6 +196,15 @@ public class NurseController : ControllerBase
     [HttpGet("doctors/{doctorId:guid}/queue")]
     public async Task<IActionResult> GetDoctorQueue(Guid doctorId)
     {
+        var (allowed, _, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var docDeptId = await _nurseService.GetDoctorDepartmentIdAsync(doctorId);
+        if (docDeptId.HasValue && scopedDeptId.HasValue && docDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
+        }
+
         try
         {
             var result = await _nurseService.GetDoctorQueueAsync(doctorId);
@@ -197,6 +249,15 @@ public class NurseController : ControllerBase
     [HttpGet("tokens/{tokenId:guid}/queue-position")]
     public async Task<IActionResult> GetPatientQueuePosition(Guid tokenId)
     {
+        var (allowed, _, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var tokenDeptId = await _nurseService.GetTokenDepartmentIdAsync(tokenId);
+        if (tokenDeptId.HasValue && scopedDeptId.HasValue && tokenDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
+        }
+
         try
         {
             var result = await _nurseService.GetPatientQueuePositionAsync(tokenId);
@@ -223,16 +284,18 @@ public class NurseController : ControllerBase
     public async Task<IActionResult> ProcessEmergencyWalkIn([FromBody] EmergencyWalkInBookingRequest request)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var nurseUserId);
-
-        Guid? stationId = null;
-        if (User.IsInRole("Nurse"))
+        if (!Guid.TryParse(userIdStr, out var nurseUserId))
         {
-            var stationClaim = User.FindFirst("nursingStationId")?.Value;
-            if (Guid.TryParse(stationClaim, out var parsedStationId))
-            {
-                stationId = parsedStationId;
-            }
+            return Unauthorized();
+        }
+
+        var (allowed, stationId, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var docDeptId = await _nurseService.GetDoctorDepartmentIdAsync(request.DoctorId);
+        if (docDeptId.HasValue && scopedDeptId.HasValue && docDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
         }
 
         try
@@ -261,7 +324,8 @@ public class NurseController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+            _logger?.LogError(ex, "Error while processing emergency walk-in token.");
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while issuing the walk-in token." });
         }
     }
 
@@ -272,16 +336,18 @@ public class NurseController : ControllerBase
     public async Task<IActionResult> BookTokenForExistingPatient(Guid patientId, [FromBody] ExistingPatientTokenBookingRequest request)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var nurseUserId);
-
-        Guid? stationId = null;
-        if (User.IsInRole("Nurse"))
+        if (!Guid.TryParse(userIdStr, out var nurseUserId))
         {
-            var stationClaim = User.FindFirst("nursingStationId")?.Value;
-            if (Guid.TryParse(stationClaim, out var parsedStationId))
-            {
-                stationId = parsedStationId;
-            }
+            return Unauthorized();
+        }
+
+        var (allowed, stationId, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var docDeptId = await _nurseService.GetDoctorDepartmentIdAsync(request.DoctorId);
+        if (docDeptId.HasValue && scopedDeptId.HasValue && docDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
         }
 
         try
@@ -310,7 +376,8 @@ public class NurseController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+            _logger?.LogError(ex, "Error while issuing token for patient {PatientId}.", patientId);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while issuing the patient token." });
         }
     }
 
@@ -321,7 +388,19 @@ public class NurseController : ControllerBase
     public async Task<IActionResult> RequeuePatient(Guid id)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var nurseUserId);
+        if (!Guid.TryParse(userIdStr, out var nurseUserId))
+        {
+            return Unauthorized();
+        }
+
+        var (allowed, _, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var tokenDeptId = await _nurseService.GetTokenDepartmentIdAsync(id);
+        if (tokenDeptId.HasValue && scopedDeptId.HasValue && tokenDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
+        }
 
         try
         {
@@ -333,9 +412,17 @@ public class NurseController : ControllerBase
         {
             return NotFound(new { message = ex.Message });
         }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
         catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This token was updated by another user. Please refresh and try again." });
         }
     }
 
@@ -346,7 +433,19 @@ public class NurseController : ControllerBase
     public async Task<IActionResult> CancelToken(Guid id, [FromBody] CancelTokenRequest? request = null)
     {
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        Guid.TryParse(userIdStr, out var nurseUserId);
+        if (!Guid.TryParse(userIdStr, out var nurseUserId))
+        {
+            return Unauthorized();
+        }
+
+        var (allowed, _, scopedDeptId) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed) return Forbid();
+
+        var tokenDeptId = await _nurseService.GetTokenDepartmentIdAsync(id);
+        if (tokenDeptId.HasValue && scopedDeptId.HasValue && tokenDeptId.Value != scopedDeptId.Value)
+        {
+            return Forbid();
+        }
 
         try
         {
@@ -362,6 +461,39 @@ public class NurseController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This token was updated by another user. Please refresh and try again." });
+        }
+    }
+
+    #endregion
+
+    #region Internal SBAC Helper
+
+    /// <summary>
+    /// Resolves caller station scope:
+    /// - Admin: full hospital access.
+    /// - Nurse assigned to a specific department station: locked to that department.
+    /// - Nurse assigned to an active General Reception station (DepartmentId == null): allowed across departments.
+    /// - Nurse with missing, deleted, or inactive station: denied (403).
+    /// </summary>
+    private async Task<(bool Allowed, Guid? StationId, Guid? DepartmentId)> ResolveCallerStationScopeAsync(Guid? requestedStationId)
+    {
+        if (User.IsInRole("Admin"))
+        {
+            var (allowed, deptId) = await _nurseService.ResolveStationScopeAsync(requestedStationId);
+            return (allowed, requestedStationId, deptId);
+        }
+
+        var stationClaim = User.FindFirst("nursingStationId")?.Value;
+        if (!Guid.TryParse(stationClaim, out var assignedStationId) || assignedStationId == Guid.Empty)
+        {
+            return (false, null, null);
+        }
+
+        var (stationAllowed, stationDeptId) = await _nurseService.ResolveStationScopeAsync(assignedStationId);
+        return (stationAllowed, assignedStationId, stationDeptId);
     }
 
     #endregion

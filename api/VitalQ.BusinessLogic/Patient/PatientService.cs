@@ -217,6 +217,23 @@ public class PatientService : IPatientService
             .FirstOrDefaultAsync();
     }
 
+    public async Task<bool> CanUserAccessPatientAsync(Guid currentUserId, Guid patientId)
+    {
+        var user = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == currentUserId && u.IsActive)
+            .Select(u => new { u.Id, u.PhoneNumber, u.Role })
+            .FirstOrDefaultAsync();
+
+        if (user == null) return false;
+        if (user.Role == "Admin") return true;
+
+        return await _context.Patients
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == patientId
+                        && (p.UserId == user.Id || (!string.IsNullOrEmpty(user.PhoneNumber) && p.PhoneNumber == user.PhoneNumber)));
+    }
+
     /// <summary>
     /// Updates patient demographics and cascades phone changes to linked accounts and dependents.
     /// </summary>
@@ -288,7 +305,12 @@ public class PatientService : IPatientService
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == currentUserId);
 
-        if (user != null && user.Role == "Patient")
+        if (user == null || !user.IsActive)
+        {
+            throw new UnauthorizedAccessException("Account is invalid or inactive.");
+        }
+
+        if (user.Role == "Patient")
         {
             bool isAllowed = patient.UserId == currentUserId || patient.PhoneNumber == user.PhoneNumber;
             if (!isAllowed)
@@ -297,13 +319,19 @@ public class PatientService : IPatientService
             }
         }
 
-        // 2. Verify doctor availability
+        // 2. Verify doctor and department availability
         var doctor = await _context.Doctors
             .AsNoTracking()
             .Include(d => d.Department).ThenInclude(dept => dept.NursingStations)
             .Include(d => d.User)
             .FirstOrDefaultAsync(d => d.Id == request.DoctorId)
             ?? throw new KeyNotFoundException("Doctor was not found.");
+
+        if (!doctor.Department.IsActive)
+            throw new InvalidOperationException($"The {doctor.Department.Name} department is currently inactive.");
+
+        if (doctor.User == null || !doctor.User.IsActive)
+            throw new InvalidOperationException("This doctor account is currently inactive.");
 
         if (doctor.Status != "Available")
             throw new InvalidOperationException($"Dr. {doctor.User.FullName} is currently not available ({doctor.Status}).");

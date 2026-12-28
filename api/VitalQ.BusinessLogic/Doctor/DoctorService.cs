@@ -648,6 +648,13 @@ public class DoctorService : IDoctorService
     /// <summary>
     /// Retrieves previous hospital encounters and consultation notes for a patient.
     /// </summary>
+    public async Task<bool> HasDoctorSeenPatientAsync(Guid doctorId, Guid patientId)
+    {
+        return await _context.QueueTokens
+            .AsNoTracking()
+            .AnyAsync(t => t.DoctorId == doctorId && t.PatientId == patientId);
+    }
+
     public async Task<IEnumerable<PatientVisitHistoryDto>> GetPatientPastEncountersAsync(Guid patientId)
     {
         var encounters = await _context.QueueTokens

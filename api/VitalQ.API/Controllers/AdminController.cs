@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Distributed;
 using VitalQ.BusinessLogic.Interfaces;
+using VitalQ.BusinessLogic.Services;
 using VitalQ.Entities.DTOs;
 
 namespace VitalQ.API.Controllers;
@@ -22,11 +24,16 @@ public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
     private readonly IQueueNotificationService _notificationService;
+    private readonly IDistributedCache? _distributedCache;
 
-    public AdminController(IAdminService adminService, IQueueNotificationService notificationService)
+    public AdminController(
+        IAdminService adminService,
+        IQueueNotificationService notificationService,
+        IDistributedCache? distributedCache = null)
     {
         _adminService = adminService;
         _notificationService = notificationService;
+        _distributedCache = distributedCache;
     }
 
     #region 0. Dashboard Stats & Analytics
@@ -95,9 +102,31 @@ public class AdminController : ControllerBase
     [HttpPut("users/{id}")]
     public async Task<IActionResult> UpdateUser(Guid id, [FromBody] UpdateUserRequest request)
     {
+        var userIdStr = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        Guid? callerUserId = Guid.TryParse(userIdStr, out var parsedCallerId) ? parsedCallerId : null;
+
         try
         {
-            var user = await _adminService.UpdateUserAsync(id, request);
+            var user = await _adminService.UpdateUserAsync(id, request, callerUserId);
+            var sessionRevoked = !request.IsActive || !string.IsNullOrWhiteSpace(request.Password);
+            if (!sessionRevoked && _distributedCache != null)
+            {
+                try
+                {
+                    var marker = await _distributedCache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id));
+                    sessionRevoked = string.Equals(marker, AuthService.RevokedSessionMarker, StringComparison.Ordinal);
+                }
+                catch { /* Non-blocking */ }
+            }
+
+            if (sessionRevoked)
+            {
+                try
+                {
+                    await _notificationService.NotifySessionReplacedAsync(user.Id, AuthService.RevokedSessionMarker);
+                }
+                catch { /* Non-blocking */ }
+            }
             return Ok(user);
         }
         catch (KeyNotFoundException ex)
@@ -168,7 +197,15 @@ public class AdminController : ControllerBase
             var doctor = await _adminService.UpdateDoctorAsync(id, request);
             if (!string.IsNullOrEmpty(request.Status))
             {
-                await _notificationService.NotifyDoctorStatusChangedAsync(id, request.Status);
+                try { await _notificationService.NotifyDoctorStatusChangedAsync(id, request.Status); } catch { /* Non-blocking */ }
+            }
+            if (!string.IsNullOrWhiteSpace(request.Password))
+            {
+                try
+                {
+                    await _notificationService.NotifySessionReplacedAsync(doctor.UserId, VitalQ.BusinessLogic.Services.AuthService.RevokedSessionMarker);
+                }
+                catch { /* Non-blocking */ }
             }
             return Ok(doctor);
         }

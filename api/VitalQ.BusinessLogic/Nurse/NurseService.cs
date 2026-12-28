@@ -146,18 +146,15 @@ public class NurseService : INurseService
             query = query.Where(t => t.DepartmentId == departmentId.Value);
         }
 
-        if (nursingStationId.HasValue && nursingStationId.Value != Guid.Empty)
+        var (allowed, stationDeptId) = await ResolveStationScopeAsync(nursingStationId);
+        if (!allowed)
         {
-            var stationDeptId = await _context.NursingStations
-                .AsNoTracking()
-                .Where(s => s.Id == nursingStationId.Value)
-                .Select(s => s.DepartmentId)
-                .FirstOrDefaultAsync();
+            return Enumerable.Empty<QueueTokenResponse>();
+        }
 
-            if (stationDeptId.HasValue)
-            {
-                query = query.Where(t => t.DepartmentId == stationDeptId.Value);
-            }
+        if (stationDeptId.HasValue)
+        {
+            query = query.Where(t => t.DepartmentId == stationDeptId.Value);
         }
 
         var tokens = await query.OrderBy(t => t.BookedAtUtc).ToListAsync();
@@ -309,14 +306,10 @@ public class NurseService : INurseService
     {
         var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
-        Guid? deptId = null;
-        if (nursingStationId.HasValue && nursingStationId.Value != Guid.Empty)
+        var (allowed, deptId) = await ResolveStationScopeAsync(nursingStationId);
+        if (!allowed)
         {
-            deptId = await _context.NursingStations
-                .AsNoTracking()
-                .Where(s => s.Id == nursingStationId.Value)
-                .Select(s => s.DepartmentId)
-                .FirstOrDefaultAsync();
+            return new NurseDashboardStatsResponse();
         }
 
         // 1. Single aggregated query for today's tokens
@@ -648,34 +641,49 @@ public class NurseService : INurseService
         ValidateDateOfBirth(request.DateOfBirth);
         var phone = NormalizePhone(request.PhoneNumber);
 
-        // 1. Resolve or create Patient
-        var patient = await _context.Patients.FirstOrDefaultAsync(p => p.PhoneNumber == phone);
+        // 1. Resolve existing patient safely using Phone + FullName + DateOfBirth (prevents wrong-family-member booking)
+        var trimmedName = request.FullName.Trim();
+        var lowerName = trimmedName.ToLower();
+        var patient = await _context.Patients.FirstOrDefaultAsync(p =>
+            p.PhoneNumber == phone &&
+            p.DateOfBirth == request.DateOfBirth &&
+            p.FullName.ToLower() == lowerName);
+
         if (patient == null)
         {
             var dobPassword = request.DateOfBirth.ToString("ddMMyyyy");
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Username == phone);
-            if (user == null)
+            var existingUser = await _context.Users
+                .Include(u => u.Patient)
+                .FirstOrDefaultAsync(u => u.Username == phone);
+
+            Guid? linkedUserId = null;
+            if (existingUser == null)
             {
-                user = new User
+                var newUser = new User
                 {
                     Id = Guid.NewGuid(),
                     Username = phone,
                     Password = dobPassword,
-                    FullName = request.FullName.Trim(),
+                    FullName = trimmedName,
                     PhoneNumber = phone,
                     Role = "Patient",
                     IsActive = true,
                     CreatedAtUtc = DateTime.UtcNow
                 };
-                await _context.Users.AddAsync(user);
+                await _context.Users.AddAsync(newUser);
+                linkedUserId = newUser.Id;
+            }
+            else if (existingUser.Role == "Patient" && existingUser.Patient == null)
+            {
+                linkedUserId = existingUser.Id;
             }
 
             patient = new Patient
             {
                 Id = Guid.NewGuid(),
-                UserId = user.Id,
+                UserId = linkedUserId,
                 MedicalRecordNumber = await MrnGenerator.GenerateMrnAsync(_context),
-                FullName = request.FullName.Trim(),
+                FullName = trimmedName,
                 PhoneNumber = phone,
                 DateOfBirth = request.DateOfBirth,
                 Gender = request.Gender.Trim(),
@@ -718,6 +726,11 @@ public class NurseService : INurseService
             .Include(d => d.User)
             .FirstOrDefaultAsync(d => d.Id == doctorId)
             ?? throw new KeyNotFoundException("Doctor was not found.");
+
+        if (!doctor.Department.IsActive)
+        {
+            throw new InvalidOperationException($"The {doctor.Department.Name} department is currently inactive.");
+        }
 
         if (!doctor.User.IsActive || string.Equals(doctor.Status, "OnLeave", StringComparison.OrdinalIgnoreCase))
         {
@@ -902,6 +915,59 @@ public class NurseService : INurseService
     /// <summary>
     /// Strips non-digit formatting characters from telephone input and validates digit length.
     /// </summary>
+    #region 5. Station & Ownership Scope Helpers
+
+    public async Task<(bool Allowed, Guid? DepartmentId)> ResolveStationScopeAsync(Guid? nursingStationId)
+    {
+        if (!nursingStationId.HasValue || nursingStationId.Value == Guid.Empty)
+        {
+            return (true, null);
+        }
+
+        var station = await _context.NursingStations
+            .AsNoTracking()
+            .Where(s => s.Id == nursingStationId.Value && s.IsActive)
+            .Select(s => new { s.DepartmentId })
+            .FirstOrDefaultAsync();
+
+        if (station == null)
+        {
+            return (false, null);
+        }
+
+        // Active station with null DepartmentId acts as General Reception / Float desk
+        return (true, station.DepartmentId);
+    }
+
+    public async Task<Guid?> GetTokenDepartmentIdAsync(Guid tokenId)
+    {
+        return await _context.QueueTokens
+            .AsNoTracking()
+            .Where(t => t.Id == tokenId)
+            .Select(t => (Guid?)t.DepartmentId)
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task<Guid?> GetTokenDoctorUserIdAsync(Guid tokenId)
+    {
+        return await _context.QueueTokens
+            .AsNoTracking()
+            .Where(t => t.Id == tokenId)
+            .Select(t => (Guid?)t.Doctor.UserId)
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task<Guid?> GetDoctorDepartmentIdAsync(Guid doctorId)
+    {
+        return await _context.Doctors
+            .AsNoTracking()
+            .Where(d => d.Id == doctorId)
+            .Select(d => (Guid?)d.DepartmentId)
+            .FirstOrDefaultAsync();
+    }
+
+    #endregion
+
     private static string NormalizePhone(string rawPhone)
     {
         if (string.IsNullOrWhiteSpace(rawPhone))

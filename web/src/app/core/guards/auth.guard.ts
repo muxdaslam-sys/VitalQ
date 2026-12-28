@@ -32,9 +32,9 @@ export const authGuard = (allowedRoles: string[] = []): CanActivateFn => {
       return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
     }
 
-    // 2. Enforce role authorization
+    // 2. Enforce role authorization (fail closed if role is missing)
     const currentRole = auth.userRole();
-    if (allowedRoles.length > 0 && currentRole && !allowedRoles.includes(currentRole)) {
+    if (allowedRoles.length > 0 && (!currentRole || !allowedRoles.includes(currentRole))) {
       // Direct unauthorized role navigation to the 403 Access Denied page
       return router.createUrlTree(['/unauthorized']);
     }
