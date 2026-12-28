@@ -3,7 +3,7 @@
 > **Last Updated**: 2026-12-28  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
-> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 88 xUnit/Integration Tests)  
+> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 93 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 39 Jasmine Tests & 7 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
@@ -11,9 +11,9 @@
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
-> **Test Coverage**: 134 Automated Tests Across the Stack (88 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
+> **Test Coverage**: 139 Automated Tests Across the Stack (93 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
-> **Release Tag**: `v1.3.0`  
+> **Release Tag**: `v1.4.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
@@ -134,7 +134,7 @@ VitalQ/
 - **Red (Resuscitation / Emergency)**: Base Weight = **1000** (Uncapped ceiling).  
   Criteria: SpO2 < 90%, SBP < 90 or > 200, DBP >= 130, HR > 140 or < 40, Temp > 40.0 or < 32.0 C, or Pain == 10/10.
 - **Yellow (Urgent)**: Base Weight = **500** (Max ceiling = 999).  
-  Criteria: SpO2 90-94%, SBP 90-99 or 160-200, DBP 105-129, HR 110-140 or 40-49, Temp 38.5-40.0 or 32.0-34.9 C, or Pain >= 6/10.
+  Criteria: SpO2 90-94.9%, SBP 90-99 or 160-200, DBP 105-129, HR 110-140 or 40-49, Temp 38.5-40.0 or 32.0-34.9 C, or Pain >= 6/10.
 - **Green (Routine / Non-Urgent)**: Base Weight = **100** (Max ceiling = 999 after 60m SLA escalation). Default category.
 - **Nurse Clinical Override**: The triage nurse can manually set any triage level with a mandatory clinical reason.
 
@@ -227,7 +227,7 @@ VitalQ/
 Whenever modifying or analyzing this codebase, every AI agent must strictly follow these rules:
 
 1. **Zero Em/En Dashes**: Never use em dashes or en dashes anywhere in text, documentation, comments, commit messages, or code. Use standard hyphens `-` or colons `:`.
-2. **Preserve 100% Test Pass Rate**: All 134 automated tests (88 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
+2. **Preserve 100% Test Pass Rate**: All 139 automated tests (93 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
    - Backend: `dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --no-restore`
    - Frontend: `npm --prefix web test -- --watch=false`
    - End-to-End: `npm --prefix web run e2e`
@@ -250,6 +250,7 @@ Whenever modifying or analyzing this codebase, every AI agent must strictly foll
 12. **Mandatory End-to-End Impact & Production-Quality Check**: After every code, config, or architecture change, check the entire project end-to-end before declaring the task complete - including all 4 portals (Patient, Nurse, Doctor, Admin), Public Tracker, Auth, SignalR events/groups, API contracts & DTOs, database queries/indexes/concurrency, Nginx/Azure proxy behavior (headers, cookies, CORS, rate limits, scale-to-zero), security, and performance (no N+1 queries, race conditions, or memory/subscription leaks). Hold every change to production-level quality and high performance, proactively report any risk, edge case, or potential failure in plain language to the user, and re-run all relevant builds and tests (backend, frontend, and E2E) to prove nothing broke.
 13. **Branch & Pull Request Workflow Only**: Never commit or push changes directly to `main` (which triggers live Azure production deployment). Always create a `feat/...`, `fix/...`, or `perf/...` branch, commit changes there, update all Markdown docs and version tag if needed (Rule 9), push the branch to GitHub, open a Pull Request targeting `main`, and wait for all CI checks (tests, CodeQL, Gitleaks, Trivy, Bicep, E2E) to pass and user approval before merging.
 14. **Always Read `ARCHITECTURE_MAP.md` & Real Code First**: At the start of any task in a new chat, read [`ARCHITECTURE_MAP.md`](file:///d:/Projects/VitalQ/ARCHITECTURE_MAP.md) and inspect the actual source lines in the relevant files before proposing plans or editing code. Never guess or assume existing behavior from memory or documentation alone.
+15. **Production Reliability & Performance Bar**: Keep every change lean, fast, and safe without over-engineering: (a) use `.AsNoTracking()` on read-only queries, bound/paginate list queries, avoid N+1 loops, and cancel stale frontend requests (`switchMap`/debounce); (b) keep database migrations strictly additive/backward-compatible (add nullable or defaulted columns first, verify `dotnet ef migrations script --idempotent`); (c) fail closed on missing/invalid claims, IDs, or stations and never expose raw exception text to clients; (d) isolate non-critical side effects (cache/SignalR blips must never turn successful DB saves into 500 errors); and (e) keep PRs focused and reversible.
 
 ---
 

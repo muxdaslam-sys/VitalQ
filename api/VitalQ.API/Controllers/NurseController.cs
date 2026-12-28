@@ -119,6 +119,10 @@ public class NurseController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This token was updated by another user. Please refresh and try again." });
+        }
         catch (Exception ex)
         {
             _logger?.LogError(ex, "Error while recording vital signs for token {TokenId}", id);

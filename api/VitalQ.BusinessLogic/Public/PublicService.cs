@@ -245,8 +245,8 @@ public class PublicService : IPublicService
             _ => $"Please proceed to {stationFloor}."
         };
 
-        int skipCount = 0;
-        if (!string.IsNullOrEmpty(t.ConsultationNotes))
+        int skipCount = t.SkipCount;
+        if (skipCount == 0 && !string.IsNullOrEmpty(t.ConsultationNotes))
         {
             if (t.ConsultationNotes.Contains("Call 3 of 3") || t.ConsultationNotes.Contains("Absent after 3 calls")) skipCount = 3;
             else if (t.ConsultationNotes.Contains("Call 2 of 3")) skipCount = 2;

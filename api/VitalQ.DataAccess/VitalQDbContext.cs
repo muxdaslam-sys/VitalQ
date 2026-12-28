@@ -99,6 +99,9 @@ public partial class VitalQDbContext : DbContext
 
             entity.HasIndex(e => e.CreatedAtUtc, "IX_Patients_CreatedAtUtc");
 
+            entity.HasIndex(e => e.FamilyOwnerUserId, "IX_Patients_FamilyOwnerUserId")
+                .HasFilter("[FamilyOwnerUserId] IS NOT NULL");
+
             entity.Property(e => e.Id).HasDefaultValueSql("(newid())");
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("(sysutcdatetime())");
             entity.Property(e => e.FullName).HasMaxLength(100);
@@ -110,6 +113,12 @@ public partial class VitalQDbContext : DbContext
                 .HasForeignKey<Patient>(d => d.UserId)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("FK__Patients__UserId__5535A963");
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(d => d.FamilyOwnerUserId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Patients_Users_FamilyOwnerUserId");
         });
 
         modelBuilder.Entity<QueueToken>(entity =>
@@ -122,6 +131,7 @@ public partial class VitalQDbContext : DbContext
 
             entity.Property(e => e.Id).HasDefaultValueSql("(newid())");
             entity.Property(e => e.BookedAtUtc).HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.SkipCount).HasDefaultValue(0);
             entity.Property(e => e.RowVersion)
                 .IsRowVersion()
                 .IsConcurrencyToken();

@@ -64,23 +64,28 @@ public class NurseService : INurseService
         }
         else if (q.StartsWith("MRN", StringComparison.OrdinalIgnoreCase))
         {
-            patientQuery = patientQuery.Where(p => p.MedicalRecordNumber.StartsWith(q) 
+            if (mrnClean.Length < 2)
+            {
+                return Enumerable.Empty<PatientSearchResult>();
+            }
+            patientQuery = patientQuery.Where(p => p.MedicalRecordNumber.StartsWith(q)
                                                 || p.MedicalRecordNumber.Contains(mrnClean));
         }
         else if (!string.IsNullOrEmpty(digitsOnly) && digitsOnly.Length >= 3 && !Regex.IsMatch(q, @"[a-zA-Z]"))
         {
             // Phone number search (handles 123-456, (123) 456, +1 1234, etc.)
-            patientQuery = patientQuery.Where(p => p.PhoneNumber.Contains(digitsOnly) 
+            patientQuery = patientQuery.Where(p => p.PhoneNumber.Contains(digitsOnly)
                                                 || p.MedicalRecordNumber.Contains(q));
         }
         else
         {
-            patientQuery = patientQuery.Where(p => p.FullName.Contains(q) 
-                                                || p.MedicalRecordNumber.Contains(q) 
-                                                || p.MedicalRecordNumber.Contains(mrnClean));
+            patientQuery = patientQuery.Where(p => p.FullName.Contains(q)
+                                                || p.MedicalRecordNumber.Contains(q)
+                                                || (!string.IsNullOrEmpty(mrnClean) && p.MedicalRecordNumber.Contains(mrnClean)));
         }
 
         var results = await patientQuery
+            .OrderBy(p => p.FullName)
             .Take(15)
             .Select(p => new
             {
@@ -180,9 +185,9 @@ public class NurseService : INurseService
             throw new KeyNotFoundException($"Queue token with ID {tokenId} was not found.");
         }
 
-        if (token.Status == "Completed" || token.Status == "Cancelled")
+        if (token.Status != "Booked" && token.Status != "Skipped" && !(token.Status == "Waiting" && token.BaseWeight >= PriorityScoreCalculator.BaseWeightRed))
         {
-            throw new InvalidOperationException($"Cannot triage a token that is already {token.Status}.");
+            throw new InvalidOperationException($"Cannot triage a token with status '{token.Status}'. Only Booked, Skipped, or Code-Red emergency tokens awaiting vitals can be triaged.");
         }
 
         // 1. Validate NursingStationId if provided
@@ -200,8 +205,13 @@ public class NurseService : INurseService
 
         // 2. Determine clinical triage level (Automated CTAS vs Manual Override)
         string triageLevel;
-        if (request.IsManualOverride && !string.IsNullOrWhiteSpace(request.OverrideTriageLevel))
+        if (request.IsManualOverride)
         {
+            if (string.IsNullOrWhiteSpace(request.OverrideTriageLevel))
+            {
+                throw new ArgumentException("An override triage level ('Red', 'Yellow', or 'Green') is mandatory when manual override is enabled.");
+            }
+
             var cleanOverride = request.OverrideTriageLevel.Trim();
             if (cleanOverride != "Red" && cleanOverride != "Yellow" && cleanOverride != "Green")
             {
@@ -217,6 +227,26 @@ public class NurseService : INurseService
         }
         else
         {
+            var hasAnyVital =
+                (request.SpO2.HasValue && request.SpO2.Value > 0) ||
+                (request.SystolicBp.HasValue && request.SystolicBp.Value > 0) ||
+                (request.DiastolicBp.HasValue && request.DiastolicBp.Value > 0) ||
+                (request.HeartRate.HasValue && request.HeartRate.Value > 0) ||
+                (request.Temperature.HasValue && request.Temperature.Value > 0) ||
+                (request.PainScale.HasValue && request.PainScale.Value > 0);
+
+            if (!hasAnyVital)
+            {
+                throw new ArgumentException("At least one vital sign measurement is required unless using manual clinical override.");
+            }
+
+            if (request.SystolicBp.HasValue && request.SystolicBp.Value > 0 &&
+                request.DiastolicBp.HasValue && request.DiastolicBp.Value > 0 &&
+                request.SystolicBp.Value <= request.DiastolicBp.Value)
+            {
+                throw new ArgumentException("Systolic BP must be greater than Diastolic BP.");
+            }
+
             triageLevel = CalculateAutomatedTriageLevel(
                 request.SpO2,
                 request.SystolicBp,
@@ -745,7 +775,7 @@ public class NurseService : INurseService
                                    && t.DoctorId == doctor.Id
                                    && t.BookedAtUtc >= today
                                    && t.BookedAtUtc < tomorrow
-                                   && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called"));
+                                   && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"));
 
         if (existingActiveToken != null)
         {
@@ -842,9 +872,9 @@ public class NurseService : INurseService
             throw new InvalidOperationException("Cannot cancel a consultation that has already been completed.");
         }
 
-        if (token.Status == "Cancelled")
+        if (token.Status != "Booked" && token.Status != "Waiting" && token.Status != "Skipped")
         {
-            throw new InvalidOperationException("This token has already been cancelled.");
+            throw new InvalidOperationException($"Cannot cancel a token with status '{token.Status}'. Only Booked, Waiting, or Skipped tokens can be cancelled at the nursing desk.");
         }
 
         token.Status = "Cancelled";
@@ -887,7 +917,7 @@ public class NurseService : INurseService
         }
 
         // 2. Yellow (Urgent / Serious Medical Concern)
-        if ((spo2.HasValue && spo2.Value >= 90m && spo2.Value <= 94m) ||
+        if ((spo2.HasValue && spo2.Value >= 90m && spo2.Value < 95m) ||
             (systolicBp.HasValue && ((systolicBp.Value >= 90 && systolicBp.Value <= 99) || (systolicBp.Value >= 160 && systolicBp.Value <= 200))) ||
             (diastolicBp.HasValue && diastolicBp.Value >= 105 && diastolicBp.Value < 130) ||
             (heartRate.HasValue && ((heartRate.Value >= 110 && heartRate.Value <= 140) || (heartRate.Value >= 40 && heartRate.Value < 50))) ||
@@ -1049,8 +1079,8 @@ public class NurseService : INurseService
         var room = d?.RoomNumber ?? "Consultation Room";
         var doctorName = d?.User?.FullName ?? "Doctor";
 
-        int skipCount = 0;
-        if (!string.IsNullOrEmpty(t.ConsultationNotes))
+        int skipCount = t.SkipCount;
+        if (skipCount == 0 && !string.IsNullOrEmpty(t.ConsultationNotes))
         {
             if (t.ConsultationNotes.Contains("Call 3 of 3") || t.ConsultationNotes.Contains("Absent after 3 calls")) skipCount = 3;
             else if (t.ConsultationNotes.Contains("Call 2 of 3")) skipCount = 2;
@@ -1085,11 +1115,11 @@ public class NurseService : INurseService
             PriorityScore = t.PriorityScore,
             BaseWeight = t.BaseWeight,
             TriageLevel = t.TriageAssessment?.TriageLevel,
-            SpO2 = t.TriageAssessment?.SpO2,
-            SystolicBp = t.TriageAssessment?.SystolicBp,
-            DiastolicBp = t.TriageAssessment?.DiastolicBp,
-            HeartRate = t.TriageAssessment?.HeartRate,
-            Temperature = t.TriageAssessment?.Temperature,
+            SpO2 = t.TriageAssessment != null && t.TriageAssessment.SpO2 > 0 ? t.TriageAssessment.SpO2 : null,
+            SystolicBp = t.TriageAssessment != null && t.TriageAssessment.SystolicBp > 0 ? t.TriageAssessment.SystolicBp : null,
+            DiastolicBp = t.TriageAssessment != null && t.TriageAssessment.DiastolicBp > 0 ? t.TriageAssessment.DiastolicBp : null,
+            HeartRate = t.TriageAssessment != null && t.TriageAssessment.HeartRate > 0 ? t.TriageAssessment.HeartRate : null,
+            Temperature = t.TriageAssessment != null && t.TriageAssessment.Temperature > 0 ? t.TriageAssessment.Temperature : null,
             PainScale = t.TriageAssessment?.PainScale,
             NurseNotes = t.TriageAssessment?.NurseNotes,
             NurseName = t.TriageAssessment?.NurseUser?.FullName,

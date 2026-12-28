@@ -403,6 +403,17 @@ public class AdminServiceTests
     }
 
     [Fact]
+    public async Task GetPatientDirectoryAsync_MrnPrefixOnly_ReturnsEmpty()
+    {
+        using var context = TestDbContextFactory.Create();
+        await TestDbContextFactory.SeedTestClinicAsync(context);
+        var service = new AdminService(context, CreateMemoryCache());
+
+        (await service.GetPatientDirectoryAsync("MRN")).Should().BeEmpty();
+        (await service.GetPatientDirectoryAsync("MRN-")).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CreateDepartmentAsync_ValidRequest_CreatesDepartmentSuccessfully()
     {
         // Arrange

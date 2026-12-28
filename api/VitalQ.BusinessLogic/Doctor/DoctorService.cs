@@ -415,32 +415,42 @@ public class DoctorService : IDoctorService
             throw new UnauthorizedAccessException("You are only authorized to manage patients assigned to your own consultation room.");
         }
 
-        if (token.Status != "Called" && token.Status != "Waiting")
+        if (token.Status != "Called")
         {
-            throw new InvalidOperationException($"Cannot skip a patient with status '{token.Status}'.");
+            throw new InvalidOperationException($"Cannot skip a patient with status '{token.Status}'. Only a Called patient can be skipped.");
         }
 
-        // Determine current strike count from audit remarks
-        int currentStrikes = 0;
-        if (!string.IsNullOrEmpty(token.ConsultationNotes))
+        var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
+        if (token.BookedAtUtc < todayUtc || token.BookedAtUtc >= tomorrowUtc)
+        {
+            throw new InvalidOperationException("Cannot skip a token from a previous clinic day.");
+        }
+
+        // Use dedicated SkipCount column (fallback to legacy audit remark for pre-migration rows)
+        int currentStrikes = token.SkipCount;
+        if (currentStrikes == 0 && !string.IsNullOrEmpty(token.ConsultationNotes))
         {
             if (token.ConsultationNotes.Contains("[Skipped: Call 2 of 3]")) currentStrikes = 2;
             else if (token.ConsultationNotes.Contains("[Skipped: Call 1 of 3]")) currentStrikes = 1;
         }
 
         int nextStrike = currentStrikes + 1;
+        token.SkipCount = nextStrike;
+        var now = DateTime.UtcNow;
 
         if (nextStrike >= 3)
         {
             // Strike 3: Absent after 3 calls -> Auto-Expire (Permanent No-Show)
             token.Status = "Expired";
-            token.CompletedAtUtc = DateTime.UtcNow;
+            token.SkippedAtUtc = now;
+            token.CompletedAtUtc = now;
             token.ConsultationNotes = AppendOrReplaceSkipAudit(token.ConsultationNotes, "[No-Show: Absent after 3 calls]");
         }
         else
         {
             // Strikes 1 & 2: Place on temporary hold for Nurse or Doctor to re-queue
             token.Status = "Skipped";
+            token.SkippedAtUtc = now;
             token.ConsultationNotes = AppendOrReplaceSkipAudit(token.ConsultationNotes, $"[Skipped: Call {nextStrike} of 3]");
         }
 
@@ -487,15 +497,20 @@ public class DoctorService : IDoctorService
         }
 
         var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
+        if (token.BookedAtUtc < todayUtc || token.BookedAtUtc >= tomorrowUtc)
+        {
+            throw new InvalidOperationException("Cannot requeue a token from a previous clinic day.");
+        }
+
         var now = DateTime.UtcNow;
 
         // Fetch all currently waiting patients for this doctor ordered by PriorityScore DESC
         var waitingQueue = await _context.QueueTokens
-            .Where(t => t.DoctorId == token.DoctorId && 
-                        t.Status == "Waiting" && 
+            .Where(t => t.DoctorId == token.DoctorId &&
+                        t.Status == "Waiting" &&
                         t.BookedAtUtc >= todayUtc && t.BookedAtUtc < tomorrowUtc)
             .OrderByDescending(t => t.PriorityScore)
-            .ThenBy(t => t.BookedAtUtc)
+            .ThenBy(t => t.AgingAnchorUtc ?? t.BookedAtUtc)
             .ToListAsync();
 
         string triageLevel = token.TriageAssessment?.TriageLevel ?? "Green";
@@ -503,70 +518,69 @@ public class DoctorService : IDoctorService
         // ─────────────────────────────────────────────────────────────────
         // SCENARIO A: RED (Emergency / CTAS 1) -> ALWAYS POSITION #1
         // ─────────────────────────────────────────────────────────────────
-        if (triageLevel == "Red" || token.BaseWeight >= PriorityScoreCalculator.BaseWeightRed)
+        if (triageLevel == "Red")
         {
             token.BaseWeight = PriorityScoreCalculator.BaseWeightRed; // 1000
-            token.TriagedAtUtc = now;
-            token.PriorityScore = PriorityScoreCalculator.BaseWeightRed;
+            token.AgingAnchorUtc = now;
+            var highestRed = waitingQueue
+                .Where(t => t.BaseWeight >= PriorityScoreCalculator.BaseWeightRed)
+                .Select(t => t.PriorityScore)
+                .DefaultIfEmpty(PriorityScoreCalculator.BaseWeightRed - 1)
+                .Max();
+            token.PriorityScore = Math.Max(PriorityScoreCalculator.BaseWeightRed, highestRed + 1);
         }
         // ─────────────────────────────────────────────────────────────────
         // SCENARIO B: YELLOW (Urgent / CTAS 2) -> AHEAD OF GREEN, BEHIND EARLIER YELLOW
         // ─────────────────────────────────────────────────────────────────
-        else if (triageLevel == "Yellow" || token.BaseWeight >= PriorityScoreCalculator.BaseWeightYellow)
+        else if (triageLevel == "Yellow")
         {
             token.BaseWeight = PriorityScoreCalculator.BaseWeightYellow; // 500
-            token.TriagedAtUtc = now;
+            token.AgingAnchorUtc = now;
             token.PriorityScore = PriorityScoreCalculator.BaseWeightYellow;
         }
         // ─────────────────────────────────────────────────────────────────
         // SCENARIO C: GREEN (Routine / CTAS 3) -> 3-SLOT FAIR FALLBACK
+        // Keeps real TriagedAtUtc untouched by using AgingAnchorUtc.
         // ─────────────────────────────────────────────────────────────────
         else
         {
             token.BaseWeight = PriorityScoreCalculator.BaseWeightGreen; // 100
 
-            // Find routine (Green) patients in waiting queue
             var routineWaiting = waitingQueue
                 .Where(t => t.BaseWeight == PriorityScoreCalculator.BaseWeightGreen)
                 .ToList();
 
             if (routineWaiting.Count >= 3)
             {
-                // Slot behind the 3rd routine patient in line -> Patient becomes Position #4
                 var thirdPatient = routineWaiting[2];
                 int targetScore = Math.Min(
-                    PriorityScoreCalculator.GreenMaxCeiling, // Strict ceiling: never cross into Yellow (499 max)
+                    PriorityScoreCalculator.GreenMaxCeiling,
                     Math.Max(PriorityScoreCalculator.BaseWeightGreen, thirdPatient.PriorityScore - 1)
                 );
                 token.PriorityScore = targetScore;
-
-                // Mathematical Sync: Align TriagedAtUtc so AgingWorker formula
-                // [BaseWeight + ElapsedMinutes * 2] matches targetScore with zero glitch!
                 int equivalentWaitingMinutes = Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2);
-                token.TriagedAtUtc = now.AddMinutes(-equivalentWaitingMinutes);
+                token.AgingAnchorUtc = now.AddMinutes(-equivalentWaitingMinutes);
             }
             else if (waitingQueue.Count > 0)
             {
-                // Fewer than 3 routine patients waiting: Place directly behind the last patient
                 var lastPatient = waitingQueue.Last();
                 int targetScore = Math.Min(
                     PriorityScoreCalculator.GreenMaxCeiling,
                     Math.Max(PriorityScoreCalculator.BaseWeightGreen, lastPatient.PriorityScore - 1)
                 );
                 token.PriorityScore = targetScore;
-
                 int equivalentWaitingMinutes = Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2);
-                token.TriagedAtUtc = now.AddMinutes(-equivalentWaitingMinutes);
+                token.AgingAnchorUtc = now.AddMinutes(-equivalentWaitingMinutes);
             }
             else
             {
-                // Waiting line is completely empty: Patient is #1
-                token.TriagedAtUtc = now;
+                token.AgingAnchorUtc = now;
                 token.PriorityScore = PriorityScoreCalculator.BaseWeightGreen;
             }
         }
 
         token.Status = "Waiting";
+        token.SkippedAtUtc = null;
 
         await _context.SaveChangesAsync();
         return MapToResponse(token, 0, 0);
@@ -604,15 +618,28 @@ public class DoctorService : IDoctorService
             throw new UnauthorizedAccessException("You are only authorized to conclude consultations for your own assigned patients.");
         }
 
-        if (token.Status != "Called" && token.Status != "Waiting")
+        if (token.Status != "Called")
         {
-            throw new InvalidOperationException($"Cannot complete consultation for token with status '{token.Status}'.");
+            throw new InvalidOperationException($"Cannot complete consultation for token with status '{token.Status}'. Only a Called patient can be completed.");
         }
 
         token.Status = "Completed";
         token.CompletedAtUtc = DateTime.UtcNow;
-        token.CalledAtUtc ??= token.CompletedAtUtc; // Guarantees timestamp consistency for duration metrics
-        token.ConsultationNotes = request.ConsultationNotes.Trim();
+        token.CalledAtUtc ??= token.CompletedAtUtc;
+
+        // Preserve any prior system audit tags ([Skipped:...], [60m+ Wait:...]) when saving physician notes
+        var preservedTags = new List<string>();
+        if (!string.IsNullOrWhiteSpace(token.ConsultationNotes))
+        {
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(token.ConsultationNotes, @"\[(?:Skipped:|No-Show:|60m\+ Wait:)[^\]]*\]"))
+            {
+                preservedTags.Add(m.Value);
+            }
+        }
+        var cleanNotes = request.ConsultationNotes.Trim();
+        token.ConsultationNotes = preservedTags.Count > 0
+            ? $"{cleanNotes} {string.Join(" ", preservedTags)}"
+            : cleanNotes;
 
         await _context.SaveChangesAsync();
         return MapToResponse(token, 0, 0);
@@ -708,7 +735,8 @@ public class DoctorService : IDoctorService
 
         foreach (var token in waitingTokens)
         {
-            var newScore = PriorityScoreCalculator.CalculateScore(token.BaseWeight, token.TriagedAtUtc!.Value, now);
+            var agingStart = token.AgingAnchorUtc ?? token.TriagedAtUtc!.Value;
+            var newScore = PriorityScoreCalculator.CalculateScore(token.BaseWeight, agingStart, now);
             if (newScore != token.PriorityScore)
             {
                 token.PriorityScore = newScore;
@@ -718,7 +746,7 @@ public class DoctorService : IDoctorService
             // 60-Minute Anti-Starvation SLA Auto-Escalation:
             // If a Green patient has waited >= 60 minutes, elevate their base weight to Yellow (500)
             if (token.BaseWeight == PriorityScoreCalculator.BaseWeightGreen &&
-                PriorityScoreCalculator.IsEscalated(token.BaseWeight, token.TriagedAtUtc!.Value, now))
+                PriorityScoreCalculator.IsEscalated(token.BaseWeight, agingStart, now))
             {
                 token.BaseWeight = PriorityScoreCalculator.BaseWeightYellow; // Promoted to 500
                 if (string.IsNullOrEmpty(token.ConsultationNotes) || !token.ConsultationNotes.Contains("Auto-Escalated to Urgent"))
@@ -749,9 +777,9 @@ public class DoctorService : IDoctorService
         var now = DateTime.UtcNow;
         var holdThreshold = now.AddMinutes(-60);
 
-        // 1. Expire unvisited tokens from prior dates (preserve prior audit notes)
+        // 1. Expire unvisited tokens from prior dates (do NOT auto-expire active Called consultations crossing midnight IST)
         var priorDayExpired = await _context.QueueTokens
-            .Where(t => t.BookedAtUtc < todayUtc && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"))
+            .Where(t => t.BookedAtUtc < todayUtc && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Skipped"))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, t => t.BookedAtUtc)
@@ -759,11 +787,12 @@ public class DoctorService : IDoctorService
                     ? "Expired - Patient did not attend on scheduled date."
                     : t.ConsultationNotes + " [Expired - Patient did not attend on scheduled date.]"));
 
-        // 2. Auto-expire abandoned on-hold tokens exceeding 60-minute grace window today (preserve prior audit notes)
+        // 2. Auto-expire abandoned on-hold tokens exceeding 60-minute grace window measured from SkippedAtUtc
         var holdExpired = await _context.QueueTokens
-            .Where(t => t.Status == "Skipped" && t.BookedAtUtc >= todayUtc && 
-                        ((t.CalledAtUtc.HasValue && t.CalledAtUtc.Value <= holdThreshold) || 
-                         (!t.CalledAtUtc.HasValue && t.BookedAtUtc <= holdThreshold)))
+            .Where(t => t.Status == "Skipped" && t.BookedAtUtc >= todayUtc &&
+                        ((t.SkippedAtUtc.HasValue && t.SkippedAtUtc.Value <= holdThreshold) ||
+                         (!t.SkippedAtUtc.HasValue && t.CalledAtUtc.HasValue && t.CalledAtUtc.Value <= holdThreshold) ||
+                         (!t.SkippedAtUtc.HasValue && !t.CalledAtUtc.HasValue && t.BookedAtUtc <= holdThreshold)))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, now)
@@ -810,8 +839,8 @@ public class DoctorService : IDoctorService
             _ => $"Please proceed to {stationFloor}."
         };
 
-        int skipCount = 0;
-        if (!string.IsNullOrEmpty(t.ConsultationNotes))
+        int skipCount = t.SkipCount;
+        if (skipCount == 0 && !string.IsNullOrEmpty(t.ConsultationNotes))
         {
             if (t.ConsultationNotes.Contains("Call 3 of 3") || t.ConsultationNotes.Contains("Absent after 3 calls")) skipCount = 3;
             else if (t.ConsultationNotes.Contains("Call 2 of 3")) skipCount = 2;
@@ -835,11 +864,11 @@ public class DoctorService : IDoctorService
             PriorityScore = t.PriorityScore,
             BaseWeight = t.BaseWeight,
             TriageLevel = t.TriageAssessment?.TriageLevel,
-            SpO2 = t.TriageAssessment?.SpO2,
-            SystolicBp = t.TriageAssessment?.SystolicBp,
-            DiastolicBp = t.TriageAssessment?.DiastolicBp,
-            HeartRate = t.TriageAssessment?.HeartRate,
-            Temperature = t.TriageAssessment?.Temperature,
+            SpO2 = t.TriageAssessment != null && t.TriageAssessment.SpO2 > 0 ? t.TriageAssessment.SpO2 : null,
+            SystolicBp = t.TriageAssessment != null && t.TriageAssessment.SystolicBp > 0 ? t.TriageAssessment.SystolicBp : null,
+            DiastolicBp = t.TriageAssessment != null && t.TriageAssessment.DiastolicBp > 0 ? t.TriageAssessment.DiastolicBp : null,
+            HeartRate = t.TriageAssessment != null && t.TriageAssessment.HeartRate > 0 ? t.TriageAssessment.HeartRate : null,
+            Temperature = t.TriageAssessment != null && t.TriageAssessment.Temperature > 0 ? t.TriageAssessment.Temperature : null,
             PainScale = t.TriageAssessment?.PainScale,
             NurseNotes = t.TriageAssessment?.NurseNotes,
             NurseName = t.TriageAssessment?.NurseUser?.FullName,

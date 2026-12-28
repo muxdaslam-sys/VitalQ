@@ -9,6 +9,8 @@ public partial class Patient
 
     public Guid? UserId { get; set; }
 
+    public Guid? FamilyOwnerUserId { get; set; }
+
     public string MedicalRecordNumber { get; set; } = null!;
 
     public string FullName { get; set; } = null!;

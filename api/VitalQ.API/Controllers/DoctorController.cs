@@ -82,6 +82,20 @@ public class DoctorController : ControllerBase
             return Forbid();
         }
 
+        if (string.Equals(request.Status, "OnLeave", StringComparison.OrdinalIgnoreCase) && !User.IsInRole("Admin"))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only Hospital Administration can place a doctor on leave." });
+        }
+
+        if (!User.IsInRole("Admin"))
+        {
+            var currentProfile = await GetCallerDoctorProfileAsync();
+            if (currentProfile != null && string.Equals(currentProfile.Status, "OnLeave", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Your account is marked On Leave by Administration. Please contact Admin to resume clinic duty." });
+            }
+        }
+
         try
         {
             var updatedDoctor = await _doctorService.UpdateDoctorStatusAsync(targetDoctorId.Value, request.Status);

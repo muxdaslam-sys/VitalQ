@@ -778,20 +778,24 @@ public class AdminService : IAdminService
             // A. MRN Search (e.g. "MRN-261005-7A3F", "mrn - 444g", "mrn 444g")
             if (term.StartsWith("MRN", StringComparison.OrdinalIgnoreCase))
             {
-                query = query.Where(p => p.MedicalRecordNumber.StartsWith(term) 
+                if (mrnClean.Length < 2)
+                {
+                    return Enumerable.Empty<PatientDetailResponse>();
+                }
+                query = query.Where(p => p.MedicalRecordNumber.StartsWith(term)
                                       || p.MedicalRecordNumber.Contains(mrnClean));
             }
             // B. Phone Number or Last Digits Search (e.g. "9876543210" or "0005")
             else if (term.All(char.IsDigit))
             {
-                query = query.Where(p => p.PhoneNumber.StartsWith(term) 
+                query = query.Where(p => p.PhoneNumber.StartsWith(term)
                                       || p.MedicalRecordNumber.Contains(term));
             }
             // C. Patient Name or Alphanumeric MRN Code (e.g. "Sarah", "444g", "7A3F")
             else
             {
-                query = query.Where(p => p.MedicalRecordNumber.Contains(mrnClean)
-                                      || p.FullName.StartsWith(term) 
+                query = query.Where(p => (!string.IsNullOrEmpty(mrnClean) && p.MedicalRecordNumber.Contains(mrnClean))
+                                      || p.FullName.StartsWith(term)
                                       || p.FullName.Contains(term));
             }
         }
