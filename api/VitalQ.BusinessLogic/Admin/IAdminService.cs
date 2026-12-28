@@ -14,7 +14,7 @@ public interface IAdminService
     #region 1. Staff & Admin Account Management
     Task<StaffUserResponse> CreateAdminUserAsync(CreateUserRequest request);
     Task<IEnumerable<StaffUserResponse>> GetAllStaffUsersAsync();
-    Task<StaffUserResponse> UpdateUserAsync(Guid id, UpdateUserRequest request);
+    Task<StaffUserResponse> UpdateUserAsync(Guid id, UpdateUserRequest request, Guid? callerUserId = null);
     #endregion
 
     #region 2. Doctor Roster & Practice Profile

@@ -25,6 +25,38 @@ public class AdminService : IAdminService
         _distributedCache = distributedCache;
     }
 
+    private async Task RevokeActiveSessionSafeAsync(Guid userId)
+    {
+        if (_distributedCache == null) return;
+        try
+        {
+            await _distributedCache.SetStringAsync(
+                AuthService.GetActiveSessionCacheKey(userId),
+                AuthService.RevokedSessionMarker,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+                });
+        }
+        catch
+        {
+            // Non-blocking cleanup
+        }
+    }
+
+    private async Task InvalidateDoctorCacheAsync(params Guid[] departmentIds)
+    {
+        foreach (var deptId in departmentIds.Distinct())
+        {
+            var key = $"AvailableDoctors_{deptId}";
+            _cache?.Remove(key);
+            if (_distributedCache != null)
+            {
+                try { await _distributedCache.RemoveAsync(key); } catch { /* Non-blocking */ }
+            }
+        }
+    }
+
     #region 0. Dashboard Stats & Analytics
 
     /// <summary>
@@ -73,6 +105,10 @@ public class AdminService : IAdminService
         }
 
         var assignedRole = string.IsNullOrWhiteSpace(request.Role) ? "Admin" : request.Role.Trim();
+        if (assignedRole != "Admin" && assignedRole != "Nurse")
+        {
+            throw new ArgumentException("Staff role must be either 'Admin' or 'Nurse'.");
+        }
         string? stationName = null;
 
         if (assignedRole == "Nurse")
@@ -147,7 +183,7 @@ public class AdminService : IAdminService
             .ToListAsync();
     }
 
-    public async Task<StaffUserResponse> UpdateUserAsync(Guid id, UpdateUserRequest request)
+    public async Task<StaffUserResponse> UpdateUserAsync(Guid id, UpdateUserRequest request, Guid? callerUserId = null)
     {
         var user = await _context.Users
             .Include(u => u.NursingStation)
@@ -158,39 +194,100 @@ public class AdminService : IAdminService
             throw new KeyNotFoundException($"User with ID '{id}' not found.");
         }
 
-        user.FullName = request.FullName.Trim();
-        user.PhoneNumber = request.PhoneNumber.Trim();
+        if (user.Role != "Admin" && user.Role != "Nurse")
+        {
+            throw new ArgumentException("Only Admin and Nurse staff accounts can be managed from this endpoint.");
+        }
 
         var effectiveRole = !string.IsNullOrWhiteSpace(request.Role) ? request.Role.Trim() : user.Role;
-        user.Role = effectiveRole;
+        if (effectiveRole != "Admin" && effectiveRole != "Nurse")
+        {
+            throw new ArgumentException("Staff role must be either 'Admin' or 'Nurse'.");
+        }
+
+        if (callerUserId.HasValue && callerUserId.Value == id)
+        {
+            if (!request.IsActive)
+            {
+                throw new InvalidOperationException("You cannot suspend your own administrator account.");
+            }
+            if (effectiveRole != "Admin")
+            {
+                throw new InvalidOperationException("You cannot demote your own administrator account.");
+            }
+        }
+
+        var removingActiveAdmin = user.Role == "Admin" && user.IsActive && (!request.IsActive || effectiveRole != "Admin");
+        if (removingActiveAdmin)
+        {
+            var activeAdminCount = await _context.Users.CountAsync(u => u.Role == "Admin" && u.IsActive);
+            if (activeAdminCount <= 1)
+            {
+                throw new InvalidOperationException("Cannot disable or demote the last active Administrator account.");
+            }
+        }
+
+        var roleChanged = !string.Equals(user.Role, effectiveRole, StringComparison.Ordinal);
+        var deactivated = user.IsActive && !request.IsActive;
+        var passwordChanged = false;
 
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            user.Password = request.Password.Trim();
+            var trimmedPassword = request.Password.Trim();
+            if (trimmedPassword.Length < 6)
+            {
+                throw new ArgumentException("Password must be at least 6 characters long.");
+            }
+            passwordChanged = !string.Equals(user.Password, trimmedPassword, StringComparison.Ordinal);
+            user.Password = trimmedPassword;
         }
+
+        user.FullName = request.FullName.Trim();
+        user.PhoneNumber = request.PhoneNumber.Trim();
+        user.Role = effectiveRole;
         user.IsActive = request.IsActive;
 
+        string? stationName = user.NursingStation?.StationName;
         if (effectiveRole == "Nurse")
         {
-            if (request.NursingStationId.HasValue && request.NursingStationId.Value != Guid.Empty)
-            {
-                var stationExists = await _context.NursingStations
-                    .AsNoTracking()
-                    .AnyAsync(s => s.Id == request.NursingStationId.Value && s.IsActive);
+            var targetStationId = (request.NursingStationId.HasValue && request.NursingStationId.Value != Guid.Empty)
+                ? request.NursingStationId
+                : user.NursingStationId;
 
-                if (!stationExists)
-                {
-                    throw new ArgumentException("The selected Nursing Station does not exist or is inactive.");
-                }
-                user.NursingStationId = request.NursingStationId;
+            if (!targetStationId.HasValue || targetStationId.Value == Guid.Empty)
+            {
+                throw new ArgumentException("A clinical Nursing Station must be assigned to a Nurse.");
             }
+
+            var station = await _context.NursingStations
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == targetStationId.Value && s.IsActive);
+
+            if (station == null)
+            {
+                throw new ArgumentException("The selected Nursing Station does not exist or is inactive.");
+            }
+            user.NursingStationId = station.Id;
+            stationName = station.StationName;
         }
         else
         {
             user.NursingStationId = null;
+            stationName = null;
+        }
+
+        if (deactivated || roleChanged || passwordChanged)
+        {
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
         }
 
         await _context.SaveChangesAsync();
+
+        if (deactivated || roleChanged || passwordChanged)
+        {
+            await RevokeActiveSessionSafeAsync(user.Id);
+        }
 
         return new StaffUserResponse
         {
@@ -201,7 +298,7 @@ public class AdminService : IAdminService
             PhoneNumber = user.PhoneNumber,
             Role = user.Role,
             NursingStationId = user.NursingStationId,
-            NursingStationName = user.NursingStation?.StationName,
+            NursingStationName = stationName,
             IsActive = user.IsActive,
             CreatedAtUtc = user.CreatedAtUtc
         };
@@ -272,6 +369,7 @@ public class AdminService : IAdminService
         await _context.Users.AddAsync(user);
         await _context.Doctors.AddAsync(doctor);
         await _context.SaveChangesAsync();
+        await InvalidateDoctorCacheAsync(department.Id);
 
         return new DoctorResponse
         {
@@ -348,12 +446,25 @@ public class AdminService : IAdminService
             doctor.User.PhoneNumber = request.PhoneNumber.Trim();
         }
 
+        var passwordChanged = false;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            doctor.User.Password = request.Password.Trim();
+            var trimmedPassword = request.Password.Trim();
+            if (trimmedPassword.Length < 6)
+            {
+                throw new ArgumentException("Password must be at least 6 characters long.");
+            }
+            passwordChanged = !string.Equals(doctor.User.Password, trimmedPassword, StringComparison.Ordinal);
+            doctor.User.Password = trimmedPassword;
+            if (passwordChanged)
+            {
+                doctor.User.RefreshToken = null;
+                doctor.User.RefreshTokenExpiryTime = null;
+            }
         }
 
         // 3. Update Doctor profile details
+        var oldDepartmentId = doctor.DepartmentId;
         doctor.DepartmentId = request.DepartmentId;
         doctor.Specialization = request.Specialization.Trim();
         doctor.RoomNumber = request.RoomNumber.Trim();
@@ -361,6 +472,11 @@ public class AdminService : IAdminService
         doctor.AvgConsultationMinutes = request.AvgConsultationMinutes;
 
         await _context.SaveChangesAsync();
+        await InvalidateDoctorCacheAsync(oldDepartmentId, request.DepartmentId);
+        if (passwordChanged)
+        {
+            await RevokeActiveSessionSafeAsync(doctor.UserId);
+        }
 
         return new DoctorResponse
         {
@@ -508,6 +624,7 @@ public class AdminService : IAdminService
         {
             try { await _distributedCache.RemoveAsync("ActiveDepartments"); } catch { /* Non-blocking */ }
         }
+        await InvalidateDoctorCacheAsync(id);
 
         return new DepartmentResponse
         {

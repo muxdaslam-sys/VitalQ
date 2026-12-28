@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VitalQ.BusinessLogic.Interfaces;
 
 namespace VitalQ.API.Controllers;
@@ -42,6 +43,7 @@ public class PublicController : ControllerBase
     /// <summary>
     /// Live paper slip tracker for unregistered visitors on PC or Mobile.
     /// </summary>
+    [EnableRateLimiting("PublicTrackLimiter")]
     [HttpGet("track/{tokenNumber}")]
     public async Task<IActionResult> TrackToken(string tokenNumber)
     {

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using VitalQ.BusinessLogic.Services;
 using VitalQ.Entities.DTOs;
 using VitalQ.Entities.Models;
@@ -319,6 +321,85 @@ public class AdminServiceTests
         // Assert
         await act.Should().ThrowAsync<ArgumentException>()
             .WithMessage("*Invalid doctor status*");
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_BlocksInvalidRole_SelfSuspend_AndRevokesSessionOnDisable()
+    {
+        using var context = TestDbContextFactory.Create();
+        var admin1 = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "admin.one",
+            Password = "Password123",
+            FullName = "Admin One",
+            PhoneNumber = "9000000001",
+            Role = "Admin",
+            IsActive = true,
+            RefreshToken = "rt-admin1",
+            RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7),
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var admin2 = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "admin.two",
+            Password = "Password123",
+            FullName = "Admin Two",
+            PhoneNumber = "9000000002",
+            Role = "Admin",
+            IsActive = true,
+            RefreshToken = "rt-admin2",
+            RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7),
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        await context.Users.AddRangeAsync(admin1, admin2);
+        await context.SaveChangesAsync();
+
+        var distCache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var service = new AdminService(context, CreateMemoryCache(), distCache);
+
+        // 1. Invalid role rejected
+        var badRoleAct = () => service.UpdateUserAsync(admin2.Id, new UpdateUserRequest
+        {
+            FullName = admin2.FullName,
+            PhoneNumber = admin2.PhoneNumber,
+            Role = "Patient",
+            IsActive = true
+        }, admin1.Id);
+        await badRoleAct.Should().ThrowAsync<ArgumentException>();
+
+        // 2. Self-suspend rejected
+        var selfSuspendAct = () => service.UpdateUserAsync(admin1.Id, new UpdateUserRequest
+        {
+            FullName = admin1.FullName,
+            PhoneNumber = admin1.PhoneNumber,
+            Role = "Admin",
+            IsActive = false
+        }, admin1.Id);
+        await selfSuspendAct.Should().ThrowAsync<InvalidOperationException>();
+
+        // 3. Suspending another admin clears refresh token and stamps revoked marker
+        await service.UpdateUserAsync(admin2.Id, new UpdateUserRequest
+        {
+            FullName = admin2.FullName,
+            PhoneNumber = admin2.PhoneNumber,
+            Role = "Admin",
+            IsActive = false
+        }, admin1.Id);
+        var updatedAdmin2 = await context.Users.FindAsync(admin2.Id);
+        updatedAdmin2!.RefreshToken.Should().BeNull();
+        (await distCache.GetStringAsync(AuthService.GetActiveSessionCacheKey(admin2.Id))).Should().Be(AuthService.RevokedSessionMarker);
+
+        // 4. Cannot suspend the last remaining active admin
+        var lastAdminAct = () => service.UpdateUserAsync(admin1.Id, new UpdateUserRequest
+        {
+            FullName = admin1.FullName,
+            PhoneNumber = admin1.PhoneNumber,
+            Role = "Admin",
+            IsActive = false
+        }, null);
+        await lastAdminAct.Should().ThrowAsync<InvalidOperationException>();
     }
 
     [Fact]

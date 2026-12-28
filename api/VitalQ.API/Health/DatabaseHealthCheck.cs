@@ -11,10 +11,12 @@ namespace VitalQ.API.Health;
 public class DatabaseHealthCheck : IHealthCheck
 {
     private readonly VitalQDbContext _context;
+    private readonly ILogger<DatabaseHealthCheck>? _logger;
 
-    public DatabaseHealthCheck(VitalQDbContext context)
+    public DatabaseHealthCheck(VitalQDbContext context, ILogger<DatabaseHealthCheck>? logger = null)
     {
         _context = context;
+        _logger = logger;
     }
 
     public async Task<HealthCheckResult> CheckHealthAsync(
@@ -46,9 +48,9 @@ public class DatabaseHealthCheck : IHealthCheck
         catch (Exception ex)
         {
             stopwatch.Stop();
+            _logger?.LogError(ex, "SQL Server readiness health check failed.");
             return HealthCheckResult.Unhealthy(
-                description: $"SQL Server connection failed: {ex.Message}",
-                exception: ex);
+                description: "SQL Server connection failed.");
         }
     }
 }

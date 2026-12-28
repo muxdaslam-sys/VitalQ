@@ -26,6 +26,8 @@ public class AuthService : IAuthService
     private readonly string _issuer;
     private readonly string _audience;
 
+    public const string RevokedSessionMarker = "revoked";
+
     public static string GetActiveSessionCacheKey(Guid userId) => $"ActiveSession:{userId:N}";
 
     public AuthService(VitalQDbContext context, IConfiguration config, IDistributedCache? distributedCache = null)
@@ -120,11 +122,33 @@ public class AuthService : IAuthService
     /// </summary>
     public async Task<bool> RevokeByRefreshTokenAsync(string refreshToken)
     {
+        var userId = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.RefreshToken == refreshToken)
+            .Select(u => (Guid?)u.Id)
+            .FirstOrDefaultAsync();
+
+        if (!_context.Database.IsRelational())
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
+            if (user == null) return false;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+            await _context.SaveChangesAsync();
+            await ClearActiveSessionSafeAsync(user.Id);
+            return true;
+        }
+
         var rowsAffected = await _context.Users
             .Where(u => u.RefreshToken == refreshToken)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.RefreshToken, (string?)null)
                 .SetProperty(u => u.RefreshTokenExpiryTime, (DateTime?)null));
+
+        if (userId.HasValue)
+        {
+            await ClearActiveSessionSafeAsync(userId.Value);
+        }
 
         return rowsAffected > 0;
     }
@@ -207,7 +231,14 @@ public class AuthService : IAuthService
         if (_distributedCache == null) return;
         try
         {
-            await _distributedCache.RemoveAsync(GetActiveSessionCacheKey(userId));
+            // Store a short-lived tombstone marker so any already-issued JWT stops working immediately
+            await _distributedCache.SetStringAsync(
+                GetActiveSessionCacheKey(userId),
+                RevokedSessionMarker,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(Math.Max(_durationInMinutes, 60))
+                });
         }
         catch
         {

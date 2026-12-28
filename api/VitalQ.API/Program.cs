@@ -92,11 +92,7 @@ builder.Services.AddRateLimiter(options =>
             return RateLimitPartition.GetNoLimiter("health");
         }
 
-        var rawForwarded = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        var clientIp = httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
-            ?? (!string.IsNullOrWhiteSpace(rawForwarded) ? rawForwarded.Split(',')[0].Trim() : null)
-            ?? httpContext.Connection.RemoteIpAddress?.ToString()
-            ?? "unknown";
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
         return RateLimitPartition.GetSlidingWindowLimiter(
             partitionKey: clientIp,
@@ -113,11 +109,39 @@ builder.Services.AddRateLimiter(options =>
     // Tier 2: Strict Fixed Window Rate Limiter for Login (10 req/min/IP brute-force protection)
     options.AddPolicy("LoginLimiter", httpContext =>
     {
-        var rawForwarded = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        var clientIp = httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
-            ?? (!string.IsNullOrWhiteSpace(rawForwarded) ? rawForwarded.Split(',')[0].Trim() : null)
-            ?? httpContext.Connection.RemoteIpAddress?.ToString()
-            ?? "unknown";
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: clientIp,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    // Tier 3: Fixed Window Rate Limiter for Public Slip Tracker (30 req/min/IP anti-scraping)
+    options.AddPolicy("PublicTrackLimiter", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: clientIp,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    // Tier 4: Strict Fixed Window Rate Limiter for Patient Self-Registration (10 req/min/IP)
+    options.AddPolicy("RegisterLimiter", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
         return RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: clientIp,
@@ -177,8 +201,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     var activeSid = await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(userId));
                     if (!string.IsNullOrEmpty(activeSid) && !string.Equals(activeSid, tokenSid, StringComparison.Ordinal))
                     {
-                        context.Response.Headers["X-Session-Replaced"] = "true";
-                        context.Fail("SessionReplaced");
+                        if (!string.Equals(activeSid, AuthService.RevokedSessionMarker, StringComparison.Ordinal))
+                        {
+                            context.Response.Headers["X-Session-Replaced"] = "true";
+                            context.Fail("SessionReplaced");
+                        }
+                        else
+                        {
+                            context.Fail("SessionRevoked");
+                        }
                     }
                 }
                 catch
@@ -306,7 +337,9 @@ app.UseExceptionHandler(errorApp =>
 // Trust Azure Container Apps reverse-proxy HTTPS headers so Request.IsHttps is accurate for Secure cookies
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    // Account for Azure Ingress -> Nginx -> Azure Ingress -> API proxy hops
+    ForwardLimit = 3
 };
 forwardedHeadersOptions.KnownNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();

@@ -94,7 +94,7 @@ public class PublicServiceTests
     }
 
     [Fact]
-    public async Task TrackTokenAsync_CompletedToken_ReturnsDoctorConsultationNotes()
+    public async Task TrackTokenAsync_CompletedToken_HidesPrivateClinicalNotesAndPii()
     {
         // Arrange
         using var context = TestDbContextFactory.Create();
@@ -124,11 +124,15 @@ public class PublicServiceTests
         // Act
         var result = await service.TrackTokenAsync("CARD-001");
 
-        // Assert
+        // Assert: Public tracker must mask patient name and exclude private medical notes
         result.Should().NotBeNull();
         result!.Status.Should().Be("Completed");
-        result.ConsultationNotes.Should().Be("Normal ECG recorded. Maintain low-sodium diet and hydrate.");
         result.CompletedAtUtc.Should().NotBeNull();
+        result.PatientName.Should().Contain("***");
+        result.PatientName.Should().NotBe(patient.FullName);
+        result.GetType().GetProperty("ConsultationNotes").Should().BeNull();
+        result.GetType().GetProperty("PatientPhone").Should().BeNull();
+        result.GetType().GetProperty("SpO2").Should().BeNull();
     }
 
     [Fact]
@@ -209,5 +213,21 @@ public class PublicServiceTests
         var cachedJson = await distCache.GetStringAsync($"AvailableDoctors_{dept.Id}");
         cachedJson.Should().NotBeNullOrEmpty();
         cachedJson.Should().Contain(doctorUser.FullName);
+        cachedJson.Should().NotContain(doctorUser.PhoneNumber);
+        cachedJson.Should().NotContain(doctorUser.Username);
+    }
+
+    [Fact]
+    public async Task GetAvailableDoctorsAsync_ExcludesInactiveDepartmentAndInactiveUser()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, _, doctorUser, _) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        dept.IsActive = false;
+        doctorUser.IsActive = false;
+        await context.SaveChangesAsync();
+
+        var service = new PublicService(context, new MemoryCache(new MemoryCacheOptions()));
+        var doctors = await service.GetAvailableDoctorsAsync(dept.Id);
+        doctors.Should().BeEmpty();
     }
 }

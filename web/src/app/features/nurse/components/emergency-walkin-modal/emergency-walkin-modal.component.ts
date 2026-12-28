@@ -12,9 +12,11 @@
  * ============================================================================
  */
 
-import { Component, Input, Output, EventEmitter, OnChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject, debounceTime, distinctUntilChanged, switchMap, of, catchError } from 'rxjs';
 import { TeleportToBodyDirective } from '../../../../shared/directives/teleport.directive';
 import { TokenSlipComponent } from '../../../../shared/components/token-slip/token-slip.component';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -35,6 +37,44 @@ import { formatDoctorName, formatRoomLabel } from '../../../../shared/utils/clin
 export class EmergencyWalkinModalComponent implements OnChanges {
   /** Optional pre-filled patient from Master Directory search */
   @Input() prefillPatient: PatientSearchResult | null = null;
+
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly phoneSearch$ = new Subject<string>();
+
+  constructor() {
+    this.phoneSearch$
+      .pipe(
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((phone) => {
+          if (phone.length < 10) {
+            return of<PatientSearchResult[] | null>(null);
+          }
+          return this.nurseService.searchPatients(phone).pipe(catchError(() => of([])));
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((res) => {
+        if (res === null) {
+          this.matchingPatients.set([]);
+          this.existingPatientMatch.set(null);
+          return;
+        }
+        if (res.length > 0) {
+          this.matchingPatients.set(res);
+          const current = this.existingPatientMatch();
+          const stillMatches = current && res.find(p => p.patientId === current.patientId);
+          if (stillMatches) {
+            this.existingPatientMatch.set(stillMatches);
+          } else {
+            this.selectMatchingPatient(res[0]);
+          }
+        } else {
+          this.matchingPatients.set([]);
+          this.existingPatientMatch.set(null);
+        }
+      });
+  }
 
   ngOnChanges(): void {
     if (this.prefillPatient) {
@@ -97,26 +137,7 @@ export class EmergencyWalkinModalComponent implements OnChanges {
    */
   onPhoneChange(): void {
     const phone = this.walkInForm.phoneNumber?.trim() || '';
-    if (phone.length >= 10) {
-      this.nurseService.searchPatients(phone).subscribe({
-        next: (res: PatientSearchResult[]) => {
-          if (res && res.length > 0) {
-            this.matchingPatients.set(res);
-            this.selectMatchingPatient(res[0]);
-          } else {
-            this.matchingPatients.set([]);
-            this.existingPatientMatch.set(null);
-          }
-        },
-        error: () => {
-          this.matchingPatients.set([]);
-          this.existingPatientMatch.set(null);
-        }
-      });
-    } else {
-      this.matchingPatients.set([]);
-      this.existingPatientMatch.set(null);
-    }
+    this.phoneSearch$.next(phone);
   }
 
   selectMatchingPatient(match: PatientSearchResult): void {
@@ -158,7 +179,16 @@ export class EmergencyWalkinModalComponent implements OnChanges {
     }
 
     this.isSubmitting.set(true);
-    this.nurseService.processEmergencyWalkIn(this.walkInForm).subscribe({
+    const matched = this.existingPatientMatch();
+    const request$ = matched
+      ? this.nurseService.bookTokenForExistingPatient(matched.patientId, {
+          doctorId: this.walkInForm.doctorId,
+          isEmergencyCodeRed: this.walkInForm.isEmergencyCodeRed,
+          clinicalNotes: this.walkInForm.clinicalNotes
+        })
+      : this.nurseService.processEmergencyWalkIn(this.walkInForm);
+
+    request$.subscribe({
       next: (token) => {
         this.isSubmitting.set(false);
         this.successToken.set(token);

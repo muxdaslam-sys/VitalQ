@@ -78,6 +78,11 @@ public interface IDoctorService
     Task<IEnumerable<QueueTokenResponse>> GetCompletedHistoryTodayAsync(Guid doctorId);
 
     /// <summary>
+    /// Checks whether the specified doctor has at least one active or past token with the given patient.
+    /// </summary>
+    Task<bool> HasDoctorSeenPatientAsync(Guid doctorId, Guid patientId);
+
+    /// <summary>
     /// Retrieves previous hospital encounters and consultation notes for a patient.
     /// </summary>
     Task<IEnumerable<PatientVisitHistoryDto>> GetPatientPastEncountersAsync(Guid patientId);

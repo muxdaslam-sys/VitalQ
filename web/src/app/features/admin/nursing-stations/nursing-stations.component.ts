@@ -125,7 +125,7 @@ export class NursingStationsComponent implements OnInit {
    * Resets form state and opens Add Station modal.
    */
   openModal(): void {
-    this.newStation = { stationName: '', locationFloor: '' };
+    this.newStation = { stationName: '', locationFloor: '', departmentId: null as unknown as string | undefined };
     this.showModal.set(true);
   }
 
@@ -161,7 +161,7 @@ export class NursingStationsComponent implements OnInit {
  this.editingStationId.set(station.id);
  this.editStation = {
  stationName: station.stationName,
- departmentId: station.departmentId,
+ departmentId: (station.departmentId ?? null) as unknown as string | undefined,
  locationFloor: station.locationFloor,
  isActive: station.isActive
  };

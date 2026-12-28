@@ -68,6 +68,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
   /** Currently subscribed SignalR token & doctor groups */
   private currentJoinedTokenId: string | null = null;
   private currentJoinedDoctorId: string | null = null;
+  private isDestroyed = false;
 
   //#endregion
 
@@ -98,9 +99,10 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.isDestroyed = true;
     this.subs.forEach(s => s.unsubscribe());
     if (this.currentJoinedDoctorId) {
-      this.signalR.leaveDoctorGroup(this.currentJoinedDoctorId);
+      this.signalR.leaveDoctorPublicGroup(this.currentJoinedDoctorId);
       this.currentJoinedDoctorId = null;
     }
     if (this.currentJoinedTokenId) {
@@ -126,6 +128,9 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
    * Queries public backend API for token status today.
    */
   fetchToken(tokenNumber: string): void {
+    if (this.token()?.tokenNumber?.toUpperCase() !== tokenNumber.trim().toUpperCase()) {
+      this.hasCalledAlerted.set(false);
+    }
     this.isLoading.set(true);
     this.errorMessage.set(null);
 
@@ -190,6 +195,8 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
 
   private initSignalR(): void {
     this.signalR.startConnection().then(() => {
+      if (this.isDestroyed) return;
+
       if (this.token()) {
         this.currentJoinedTokenId = this.token()!.id;
         this.signalR.joinTokenGroup(this.token()!.id);
@@ -227,13 +234,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
         }
       });
 
-      const triageSub = this.signalR.onTriageCompleted$.subscribe(triagedToken => {
-        if (this.token() && this.token()!.id?.toLowerCase() === triagedToken.id?.toLowerCase()) {
-          this.token.set(triagedToken);
-        }
-      });
-
-      this.subs.push(callSub, updateSub, triageSub);
+      this.subs.push(callSub, updateSub);
     });
   }
 

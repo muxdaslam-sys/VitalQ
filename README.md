@@ -1,6 +1,6 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
-[![Tests](https://img.shields.io/badge/Tests-130%2F130%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
+[![Tests](https://img.shields.io/badge/Tests-134%2F134%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
 [![Release](https://img.shields.io/badge/Release-v1.3.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.3.0)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
@@ -97,13 +97,13 @@ Modular Azure Bicep templates provision and configure:
 
 ---
 
-## Automated Testing (`130 / 130` Passing)
+## Automated Testing (`134 / 134` Passing)
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           130 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           134 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
-| BACKEND xUNIT & INTEGRATION (84)   | FRONTEND JASMINE (39)   | PLAYWRIGHT E2E (7)      |
+| BACKEND xUNIT & INTEGRATION (88)   | FRONTEND JASMINE (39)   | PLAYWRIGHT E2E (7)      |
 | - Auth, Admin, Doctor, Nurse,      | - AuthService (5)       | - Auth RBAC Gate (1)    |
 |   Patient & Public Unit Tests      | - AuthGuard (3)         | - Patient Portal (1)    |
 | - WebApplicationFactory HTTP &     | - ErrorPage (2)         | - Nurse Station (1)     |
@@ -152,7 +152,7 @@ docker compose up --build
 
 ### Execute Test Suites
 ```bash
-# Backend: 84 xUnit unit, stress, and HTTP integration tests
+# Backend: 88 xUnit unit, stress, and HTTP integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
 # Frontend: 39 Jasmine unit tests (headless Chrome)

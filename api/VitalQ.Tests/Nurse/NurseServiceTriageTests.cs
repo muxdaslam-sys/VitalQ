@@ -332,6 +332,56 @@ public class NurseServiceTriageTests
     }
 
     [Fact]
+    public async Task ResolveStationScopeAsync_ActiveGeneralAndDepartmentStations_EnforcesScopeAndFailsClosed()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, _, _, _) = await TestDbContextFactory.SeedTestClinicAsync(context);
+
+        var deptStation = new NursingStation
+        {
+            Id = Guid.NewGuid(),
+            StationName = "Cardiology Desk",
+            DepartmentId = dept.Id,
+            LocationFloor = "Floor 2",
+            IsActive = true
+        };
+        var floatStation = new NursingStation
+        {
+            Id = Guid.NewGuid(),
+            StationName = "General Reception",
+            DepartmentId = null,
+            LocationFloor = "Ground",
+            IsActive = true
+        };
+        var inactiveStation = new NursingStation
+        {
+            Id = Guid.NewGuid(),
+            StationName = "Closed Desk",
+            DepartmentId = dept.Id,
+            LocationFloor = "Floor 3",
+            IsActive = false
+        };
+        await context.NursingStations.AddRangeAsync(deptStation, floatStation, inactiveStation);
+        await context.SaveChangesAsync();
+
+        var service = new NurseService(context);
+
+        var (deptAllowed, deptId) = await service.ResolveStationScopeAsync(deptStation.Id);
+        deptAllowed.Should().BeTrue();
+        deptId.Should().Be(dept.Id);
+
+        var (floatAllowed, floatDeptId) = await service.ResolveStationScopeAsync(floatStation.Id);
+        floatAllowed.Should().BeTrue();
+        floatDeptId.Should().BeNull();
+
+        var (inactiveAllowed, _) = await service.ResolveStationScopeAsync(inactiveStation.Id);
+        inactiveAllowed.Should().BeFalse();
+
+        var (missingAllowed, _) = await service.ResolveStationScopeAsync(Guid.NewGuid());
+        missingAllowed.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CancelTokenAsync_WaitingStatus_TransfersToCasualtyWithCustomReason()
     {
         // Arrange

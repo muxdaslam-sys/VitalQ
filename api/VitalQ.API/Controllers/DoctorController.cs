@@ -351,6 +351,15 @@ public class DoctorController : ControllerBase
     [HttpGet("patients/{patientId:guid}/history")]
     public async Task<IActionResult> GetPatientPastEncounters(Guid patientId)
     {
+        if (!User.IsInRole("Admin"))
+        {
+            var callerDoctor = await GetCallerDoctorProfileAsync();
+            if (callerDoctor == null || !await _doctorService.HasDoctorSeenPatientAsync(callerDoctor.Id, patientId))
+            {
+                return Forbid();
+            }
+        }
+
         var encounters = await _doctorService.GetPatientPastEncountersAsync(patientId);
         return Ok(encounters);
     }

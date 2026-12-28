@@ -16,11 +16,16 @@ public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
     private readonly IQueueNotificationService? _notificationService;
+    private readonly IWebHostEnvironment? _env;
 
-    public AuthController(IAuthService authService, IQueueNotificationService? notificationService = null)
+    public AuthController(
+        IAuthService authService,
+        IQueueNotificationService? notificationService = null,
+        IWebHostEnvironment? env = null)
     {
         _authService = authService;
         _notificationService = notificationService;
+        _env = env;
     }
 
     #region 1. Authentication & Session Initiation
@@ -60,6 +65,8 @@ public class AuthController : ControllerBase
             }
         }
 
+        // Keep refresh token strictly inside the HttpOnly cookie (never expose to JavaScript)
+        result.RefreshToken = null;
         return Ok(result);
     }
 
@@ -69,12 +76,13 @@ public class AuthController : ControllerBase
 
     /// <summary>
     /// Exchange refresh token for a new access token (POST /api/auth/refresh).
-    /// Reads token from HttpOnly cookie (or optional body for testing).
+    /// Reads token from HttpOnly cookie (optional body fallback permitted only in Development).
     /// </summary>
     [HttpPost("refresh")]
     public async Task<IActionResult> RefreshToken([FromBody] string? tokenFromBody)
     {
-        var refreshToken = Request.Cookies["refreshToken"] ?? tokenFromBody;
+        var allowBodyFallback = _env?.IsDevelopment() == true;
+        var refreshToken = Request.Cookies["refreshToken"] ?? (allowBodyFallback ? tokenFromBody : null);
         if (string.IsNullOrEmpty(refreshToken))
             return Unauthorized(new { message = "No refresh token provided" });
 
@@ -87,6 +95,7 @@ public class AuthController : ControllerBase
             SetCookie(result.RefreshToken);
         }
 
+        result.RefreshToken = null;
         return Ok(result);
     }
 
@@ -123,7 +132,7 @@ public class AuthController : ControllerBase
         {
             HttpOnly = true,
             Secure = Request.IsHttps,
-            SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            SameSite = SameSiteMode.Lax,
             Path = "/"
         });
 
@@ -137,13 +146,13 @@ public class AuthController : ControllerBase
     private void SetCookie(string refreshToken)
     {
         // 1. HttpOnly: Inaccessible to JavaScript (protects against XSS token exfiltration).
-        // 2. SameSite: Lax in local HTTP development, None over HTTPS in production (permits cross-origin SPA requests).
+        // 2. SameSite.Lax: Protects against CSRF while supporting same-origin SPA calls behind Nginx.
         // 3. Secure: Automatically enforced when running over TLS/HTTPS.
         Response.Cookies.Append("refreshToken", refreshToken, new CookieOptions
         {
             HttpOnly = true,
             Expires = DateTime.UtcNow.AddDays(7),
-            SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            SameSite = SameSiteMode.Lax,
             Secure = Request.IsHttps,
             Path = "/"
         });

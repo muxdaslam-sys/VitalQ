@@ -38,6 +38,11 @@ public interface IPatientService
     Task<PatientResponse?> GetPatientByUserIdAsync(Guid userId);
 
     /// <summary>
+    /// Checks whether the given user account owns or shares a family link with the specified patient profile.
+    /// </summary>
+    Task<bool> CanUserAccessPatientAsync(Guid currentUserId, Guid patientId);
+
+    /// <summary>
     /// Updates patient demographic details (Name, Phone, DOB, Gender).
     /// Automatically cascades phone number updates to all family dependents.
     /// </summary>

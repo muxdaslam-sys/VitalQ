@@ -74,5 +74,18 @@ public interface INurseService
     /// </summary>
     Task<QueueTokenResponse> CancelTokenAsync(Guid tokenId, Guid nurseUserId, string? reason = null);
     #endregion
+
+    #region 5. Station & Ownership Scope Helpers
+    /// <summary>
+    /// Resolves whether a nursing station is active and which department it is locked to.
+    /// Returns (Allowed=true, DepartmentId=null) for Admin (no station) or active General Reception desks.
+    /// Returns (Allowed=false, DepartmentId=null) when a station ID is missing from DB or inactive.
+    /// </summary>
+    Task<(bool Allowed, Guid? DepartmentId)> ResolveStationScopeAsync(Guid? nursingStationId);
+
+    Task<Guid?> GetTokenDepartmentIdAsync(Guid tokenId);
+    Task<Guid?> GetTokenDoctorUserIdAsync(Guid tokenId);
+    Task<Guid?> GetDoctorDepartmentIdAsync(Guid doctorId);
+    #endregion
 }
 

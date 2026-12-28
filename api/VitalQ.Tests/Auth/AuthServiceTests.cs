@@ -163,6 +163,6 @@ public class AuthServiceTests
         (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().Be(secondSid);
 
         await authService.RevokeRefreshTokenAsync(user.Id);
-        (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().BeNull();
+        (await cache.GetStringAsync(AuthService.GetActiveSessionCacheKey(user.Id))).Should().Be(AuthService.RevokedSessionMarker);
     }
 }

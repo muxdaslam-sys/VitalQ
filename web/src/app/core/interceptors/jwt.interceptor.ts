@@ -29,7 +29,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   });
 
   // 2. Attach Authorization header if access token exists (skip public endpoints)
-  if (token && !req.url.includes('/auth/login') && !req.url.includes('/auth/register')) {
+  if (token && !req.url.includes('/auth/login') && !req.url.includes('/patient/self-register')) {
     clonedReq = clonedReq.clone({
       setHeaders: {
         Authorization: `Bearer ${token}`
@@ -53,7 +53,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
       // - Response is 401 Unauthorized
       // - Request is NOT already an auth refresh/login call
       // - Request has NOT already been retried (prevents cyclic infinite loops)
-      if (error.status === 401 && !isRetry && !req.url.includes('/auth/refresh') && !req.url.includes('/auth/login')) {
+      if (error.status === 401 && !isRetry && !req.url.includes('/auth/refresh') && !req.url.includes('/auth/login') && !req.url.includes('/auth/logout')) {
         return auth.refreshToken().pipe(
           switchMap(res => {
             // Replay the failed request with the newly issued access token.
