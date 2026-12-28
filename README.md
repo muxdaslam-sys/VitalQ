@@ -165,6 +165,6 @@ npm --prefix web run build && npm --prefix web run e2e
 ---
 
 ## Repository Guides
-- **Frontend Architecture**: [web/ARCHITECTURE.md](web/ARCHITECTURE.md)
+- **Universal Architecture & Code Map**: [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md)
 - **Web Client Commands**: [web/README.md](web/README.md)
 - **System Context & Guardrails**: [GEMINI.md](GEMINI.md)
