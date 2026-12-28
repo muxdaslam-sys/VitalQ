@@ -1,7 +1,7 @@
 # VitalQ - Universal Architecture & Code Map
 
 > **Single Source of Truth**: This file replaces `web/ARCHITECTURE.md` and maps both backend (`api/`) and frontend (`web/`) so any engineer or AI chat understands the entire system in 2 minutes without guessing.  
-> **Last Synced**: 2026-12-28 (Release `v1.3.0`, Post-PR `#109`)  
+> **Last Synced**: 2026-12-28 (Release `v1.4.0`, Batch 2 Clinical Logic & Migration)  
 > **Rule**: Always inspect the real source file linked below before proposing or editing code.
 
 ---
@@ -46,9 +46,11 @@ stateDiagram-v2
     Waiting --> Expired: Past clinic day (AgingWorker IST sweep)
 ```
 
-> **Note on Current Code vs Planned Batch 2**:
-> - Duplicate booking checks in [`PatientService.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Patient/PatientService.cs) and [`NurseService.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Nurse/NurseService.cs) currently check `Booked | Waiting | Called` (`Skipped` is planned for Batch 2).
-> - `SkipCount` is currently parsed from `ConsultationNotes` text (`Call X of 3`), and `TriagedAtUtc` is mutated on requeue (dedicated `SkipCount`, `SkippedAtUtc`, and `AgingAnchorUtc` columns are planned for Batch 2).
+> **Current Safeguards (Post-Batch 2)**:
+> - Duplicate booking checks in [`PatientService.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Patient/PatientService.cs) and [`NurseService.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Nurse/NurseService.cs) block `Booked | Waiting | Called | Skipped`.
+> - Dedicated columns on `QueueTokens`: `SkipCount` (default `0`), `SkippedAtUtc` (hold timer anchor), `AgingAnchorUtc` (keeps `TriagedAtUtc` honest on requeue).
+> - Dedicated column on `Patients`: `FamilyOwnerUserId` (nullable FK to `Users.Id` with fallback for legacy `NULL` rows).
+> - `AgingWorker` does **not** auto-expire active `Called` consultations crossing midnight IST.
 
 ### Clinic Day Boundaries
 - All database timestamps are stored in **UTC**.
@@ -94,7 +96,7 @@ Hub route: `/hubs/queue` ([`QueueHub.cs`](file:///d:/Projects/VitalQ/api/VitalQ.
 
 ### CTAS Automated Thresholds ([`NurseService.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Nurse/NurseService.cs))
 - **Red (`BaseWeight = 1000`, uncapped)**: SpO2 `< 90`, SBP `< 90` or `> 200`, DBP `>= 130`, HR `> 140` or `< 40`, Temp `> 40.0` or `< 32.0`, Pain `== 10`.
-- **Yellow (`BaseWeight = 500`, cap `999`)**: SpO2 `90-94` *(note: 94.1-94.9 gap planned for Batch 2)*, SBP `90-99` or `160-200`, DBP `105-129`, HR `110-140` or `40-49`, Temp `38.5-40.0` or `32.0-34.9`, Pain `>= 6`.
+- **Yellow (`BaseWeight = 500`, cap `999`)**: SpO2 `90-94.9`, SBP `90-99` or `160-200`, DBP `105-129`, HR `110-140` or `40-49`, Temp `38.5-40.0` or `32.0-34.9`, Pain `>= 6`.
 - **Green (`BaseWeight = 100`, cap `999` after SLA)**: Default.
 
 ### Anti-Starvation Aging ([`PriorityScoreCalculator.cs`](file:///d:/Projects/VitalQ/api/VitalQ.BusinessLogic/Common/PriorityScoreCalculator.cs), [`AgingWorker.cs`](file:///d:/Projects/VitalQ/api/VitalQ.API/BackgroundServices/AgingWorker.cs))

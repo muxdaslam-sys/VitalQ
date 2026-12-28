@@ -359,6 +359,101 @@ public class DoctorServiceSafetyTests
     }
 
     [Fact]
+    public async Task RequeuePatientAsync_RedBehindOlderRed_PlacesAtPosition1AndPreservesTriagedAtUtc()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var originalTriaged = DateTime.UtcNow.AddMinutes(-20);
+
+        var olderRed = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-R1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BaseWeight = 1000,
+            PriorityScore = 1020,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-25),
+            TriagedAtUtc = DateTime.UtcNow.AddMinutes(-10)
+        };
+        var skippedRed = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-R2",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Skipped",
+            SkipCount = 1,
+            BaseWeight = 1000,
+            PriorityScore = 1000,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-22),
+            TriagedAtUtc = originalTriaged,
+            SkippedAtUtc = DateTime.UtcNow.AddMinutes(-2),
+            TriageAssessment = new TriageAssessment
+            {
+                Id = Guid.NewGuid(),
+                NurseUserId = doctorUser.Id,
+                TriageLevel = "Red",
+                SpO2 = 85,
+                AssessedAtUtc = originalTriaged
+            }
+        };
+        await context.QueueTokens.AddRangeAsync(olderRed, skippedRed);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        var requeued = await service.RequeuePatientAsync(skippedRed.Id, doctorUser.Id);
+
+        requeued.Status.Should().Be("Waiting");
+        requeued.PriorityScore.Should().BeGreaterThan(olderRed.PriorityScore);
+        requeued.TriagedAtUtc.Should().Be(originalTriaged);
+        skippedRed.SkippedAtUtc.Should().BeNull();
+        skippedRed.AgingAnchorUtc.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task CompleteConsultationAsync_PreservesAuditTagsAndBlocksWaitingToken()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+
+        var waitingToken = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-W1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BookedAtUtc = DateTime.UtcNow
+        };
+        await context.QueueTokens.AddAsync(waitingToken);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        var waitingAct = () => service.CompleteConsultationAsync(waitingToken.Id, doctorUser.Id, new CompleteConsultationRequest { ConsultationNotes = "Attempting premature completion." });
+        await waitingAct.Should().ThrowAsync<InvalidOperationException>();
+
+        waitingToken.Status = "Called";
+        waitingToken.SkipCount = 1;
+        waitingToken.ConsultationNotes = "[Skipped: Call 1 of 3] [60m+ Wait: Auto-Escalated to Urgent]";
+        await context.SaveChangesAsync();
+
+        var completed = await service.CompleteConsultationAsync(waitingToken.Id, doctorUser.Id, new CompleteConsultationRequest { ConsultationNotes = "Prescribed rest and fluids." });
+        completed.Status.Should().Be("Completed");
+        completed.SkipCount.Should().Be(1);
+        completed.ConsultationNotes.Should().Contain("Prescribed rest and fluids.");
+        completed.ConsultationNotes.Should().Contain("[Skipped: Call 1 of 3]");
+        completed.ConsultationNotes.Should().Contain("[60m+ Wait: Auto-Escalated to Urgent]");
+    }
+
+    [Fact]
     public async Task RequeuePatientAsync_SkippedPatient_RequeuesBackToWaitingWithStrikePreserved()
     {
         // Arrange

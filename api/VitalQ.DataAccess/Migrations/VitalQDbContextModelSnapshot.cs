@@ -168,6 +168,9 @@ namespace VitalQ.DataAccess.Migrations
                     b.Property<DateOnly>("DateOfBirth")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("FamilyOwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -196,6 +199,9 @@ namespace VitalQ.DataAccess.Migrations
 
                     b.HasIndex(new[] { "CreatedAtUtc" }, "IX_Patients_CreatedAtUtc");
 
+                    b.HasIndex(new[] { "FamilyOwnerUserId" }, "IX_Patients_FamilyOwnerUserId")
+                        .HasFilter("[FamilyOwnerUserId] IS NOT NULL");
+
                     b.HasIndex(new[] { "FullName" }, "IX_Patients_FullName");
 
                     b.HasIndex(new[] { "PhoneNumber" }, "IX_Patients_PhoneNumber");
@@ -216,6 +222,9 @@ namespace VitalQ.DataAccess.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("(newid())");
+
+                    b.Property<DateTime?>("AgingAnchorUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("BaseWeight")
                         .HasColumnType("int");
@@ -251,6 +260,14 @@ namespace VitalQ.DataAccess.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<int>("SkipCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("SkippedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -449,6 +466,12 @@ namespace VitalQ.DataAccess.Migrations
 
             modelBuilder.Entity("VitalQ.Entities.Models.Patient", b =>
                 {
+                    b.HasOne("VitalQ.Entities.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("FamilyOwnerUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Patients_Users_FamilyOwnerUserId");
+
                     b.HasOne("VitalQ.Entities.Models.User", "User")
                         .WithOne("Patient")
                         .HasForeignKey("VitalQ.Entities.Models.Patient", "UserId")

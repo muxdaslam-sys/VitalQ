@@ -27,20 +27,24 @@
           <button 
             type="button"
             (click)="toggleStatusMenu()"
-            [disabled]="!doctorProfile()"
+            [disabled]="!doctorProfile() || doctorProfile()?.status === 'OnLeave'"
             class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition border disabled:opacity-60 disabled:cursor-not-allowed"
             [ngClass]="!doctorProfile()
               ? 'bg-slate-50 text-slate-500 border-slate-200'
               : (doctorProfile()?.status === 'Available'
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100')"
+                : (doctorProfile()?.status === 'OnLeave'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'))"
             aria-haspopup="true"
             [attr.aria-expanded]="isStatusMenuOpen()">
             <span class="w-2 h-2 rounded-full" 
                   [ngClass]="!doctorProfile()
                     ? 'bg-slate-400 animate-pulse'
-                    : (doctorProfile()?.status === 'Available' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500')"></span>
-            <span>{{ !doctorProfile() ? (isLoading() ? 'Loading Status...' : 'Status Unavailable') : (doctorProfile()?.status === 'Available' ? 'Available in Clinic' : 'On Break (Paused)') }}</span>
+                    : (doctorProfile()?.status === 'Available'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : (doctorProfile()?.status === 'OnLeave' ? 'bg-rose-500' : 'bg-amber-500'))"></span>
+            <span>{{ !doctorProfile() ? (isLoading() ? 'Loading Status...' : 'Status Unavailable') : (doctorProfile()?.status === 'Available' ? 'Available in Clinic' : (doctorProfile()?.status === 'OnLeave' ? 'On Leave (Managed by Admin)' : 'On Break (Paused)')) }}</span>
             <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
             </svg>
@@ -285,6 +289,23 @@
               </span>
             </button>
           </div>
+        </div>
+      } @else if (doctorProfile()?.status === 'OnLeave') {
+        <!-- Locked Admin On-Leave Hero (Only Admin Can Re-Enable) -->
+        <div class="bg-rose-50/70 rounded-3xl border border-rose-200 p-8 shadow-sm text-center relative overflow-hidden animate-fadeIn">
+          <div class="w-14 h-14 mx-auto rounded-3xl bg-rose-100 text-rose-700 flex items-center justify-center mb-4">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-xs font-bold mb-2">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <span>Duty Status: On Leave (Managed by Admin)</span>
+          </div>
+          <h2 class="text-xl font-bold text-slate-900">Account Marked On Leave</h2>
+          <p class="text-xs text-slate-600 max-w-md mx-auto mt-1.5">
+            Your consultation room is locked by Hospital Administration. Please contact an Administrator to resume clinic duty.
+          </p>
         </div>
       } @else {
         <!-- Consultation Chamber Paused Hero (Doctor On Break / Paused) -->

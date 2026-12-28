@@ -27,6 +27,12 @@ public partial class QueueToken
 
     public DateTime? CalledAtUtc { get; set; }
 
+    public DateTime? SkippedAtUtc { get; set; }
+
+    public DateTime? AgingAnchorUtc { get; set; }
+
+    public int SkipCount { get; set; }
+
     public DateTime? CompletedAtUtc { get; set; }
 
     public string? ConsultationNotes { get; set; }

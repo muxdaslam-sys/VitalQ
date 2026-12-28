@@ -732,6 +732,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   // #region 14. Physician Shift Availability Console Toggle
 
   toggleStatusMenu(): void {
+    if (this.doctorProfile()?.status === 'OnLeave') return;
     this.isStatusMenuOpen.update(v => !v);
   }
 
@@ -744,6 +745,10 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     if (!profile) {
       this.toast.warning('Doctor profile is not loaded yet. Reloading your room details...');
       this.loadDoctorProfileAndData();
+      return;
+    }
+    if (profile.status === 'OnLeave') {
+      this.toast.warning('Your account is marked On Leave by Administration. Contact Admin to resume clinic duty.');
       return;
     }
     if (this.isActionLoading()) return;

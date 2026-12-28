@@ -124,6 +124,7 @@ public class PatientService : IPatientService
         {
             Id = Guid.NewGuid(),
             UserId = null,
+            FamilyOwnerUserId = currentUserId,
             MedicalRecordNumber = await MrnGenerator.GenerateMrnAsync(_context),
             FullName = fullNameTrimmed,
             PhoneNumber = parentUser.PhoneNumber,
@@ -157,7 +158,9 @@ public class PatientService : IPatientService
 
         return await _context.Patients
             .AsNoTracking()
-            .Where(p => p.PhoneNumber == parentPhone)
+            .Where(p => p.UserId == currentUserId
+                     || p.FamilyOwnerUserId == currentUserId
+                     || (p.FamilyOwnerUserId == null && p.PhoneNumber == parentPhone))
             .OrderBy(p => p.CreatedAtUtc)
             .Select(p => new PatientResponse
             {
@@ -231,7 +234,9 @@ public class PatientService : IPatientService
         return await _context.Patients
             .AsNoTracking()
             .AnyAsync(p => p.Id == patientId
-                        && (p.UserId == user.Id || (!string.IsNullOrEmpty(user.PhoneNumber) && p.PhoneNumber == user.PhoneNumber)));
+                        && (p.UserId == user.Id
+                            || p.FamilyOwnerUserId == user.Id
+                            || (p.FamilyOwnerUserId == null && !string.IsNullOrEmpty(user.PhoneNumber) && p.PhoneNumber == user.PhoneNumber)));
     }
 
     /// <summary>
@@ -258,9 +263,10 @@ public class PatientService : IPatientService
                         throw new InvalidOperationException("This phone number is already registered to another user account.");
                     }
 
-                    // Cascade phone update to unlinked dependents
+                    // Cascade phone update only to explicitly owned dependents (or legacy unlinked dependents)
                     var dependents = await _context.Patients
-                        .Where(p => p.PhoneNumber == user.PhoneNumber && p.Id != patient.Id && p.UserId == null)
+                        .Where(p => p.Id != patient.Id && p.UserId == null &&
+                                    (p.FamilyOwnerUserId == user.Id || (p.FamilyOwnerUserId == null && p.PhoneNumber == user.PhoneNumber)))
                         .ToListAsync();
 
                     foreach (var dep in dependents)
@@ -312,7 +318,9 @@ public class PatientService : IPatientService
 
         if (user.Role == "Patient")
         {
-            bool isAllowed = patient.UserId == currentUserId || patient.PhoneNumber == user.PhoneNumber;
+            bool isAllowed = patient.UserId == currentUserId
+                          || patient.FamilyOwnerUserId == currentUserId
+                          || (patient.FamilyOwnerUserId == null && patient.PhoneNumber == user.PhoneNumber);
             if (!isAllowed)
             {
                 throw new UnauthorizedAccessException("You can only book appointments for yourself or your family dependents.");
@@ -348,7 +356,7 @@ public class PatientService : IPatientService
                         && t.DoctorId == doctor.Id
                         && t.BookedAtUtc >= today
                         && t.BookedAtUtc < tomorrow
-                        && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called"));
+                        && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"));
 
         if (alreadyBooked)
         {
@@ -396,7 +404,9 @@ public class PatientService : IPatientService
 
         var familyPatientIds = await _context.Patients
             .AsNoTracking()
-            .Where(p => p.PhoneNumber == userPhone)
+            .Where(p => p.UserId == currentUserId
+                     || p.FamilyOwnerUserId == currentUserId
+                     || (p.FamilyOwnerUserId == null && p.PhoneNumber == userPhone))
             .Select(p => p.Id)
             .ToListAsync();
 
@@ -412,7 +422,7 @@ public class PatientService : IPatientService
             .Where(t => familyPatientIds.Contains(t.PatientId)
                      && t.BookedAtUtc >= today
                      && t.BookedAtUtc < tomorrow
-                     && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called"))
+                     && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"))
             .OrderBy(t => t.BookedAtUtc)
             .ToListAsync();
 
@@ -444,7 +454,7 @@ public class PatientService : IPatientService
             .Where(t => t.PatientId == patientId
                      && t.BookedAtUtc >= today
                      && t.BookedAtUtc < tomorrow
-                     && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called"))
+                     && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Called" || t.Status == "Skipped"))
             .OrderByDescending(t => t.BookedAtUtc)
             .FirstOrDefaultAsync();
 
@@ -474,8 +484,9 @@ public class PatientService : IPatientService
             .FirstOrDefaultAsync(u => u.Id == currentUserId)
             ?? throw new UnauthorizedAccessException("User not found.");
 
-        bool isOwner = (token.Patient.UserId == currentUserId) 
-                    || (token.Patient.PhoneNumber == user.PhoneNumber) 
+        bool isOwner = (token.Patient.UserId == currentUserId)
+                    || (token.Patient.FamilyOwnerUserId == currentUserId)
+                    || (token.Patient.FamilyOwnerUserId == null && token.Patient.PhoneNumber == user.PhoneNumber)
                     || (user.Role == "Admin");
 
         if (!isOwner)
@@ -488,9 +499,9 @@ public class PatientService : IPatientService
             throw new InvalidOperationException("Cannot cancel a consultation that has already been completed.");
         }
 
-        if (token.Status == "Cancelled")
+        if (token.Status != "Booked" && token.Status != "Waiting")
         {
-            throw new InvalidOperationException("This token has already been cancelled.");
+            throw new InvalidOperationException($"Cannot cancel a token with status '{token.Status}'. Only Booked or Waiting appointments can be cancelled online.");
         }
 
         token.Status = "Cancelled";
@@ -671,8 +682,8 @@ public class PatientService : IPatientService
         var room = d.RoomNumber;
         var doctorName = d.User.FullName;
 
-        int skipCount = 0;
-        if (!string.IsNullOrEmpty(t.ConsultationNotes))
+        int skipCount = t.SkipCount;
+        if (skipCount == 0 && !string.IsNullOrEmpty(t.ConsultationNotes))
         {
             if (t.ConsultationNotes.Contains("Call 3 of 3") || t.ConsultationNotes.Contains("Absent after 3 calls")) skipCount = 3;
             else if (t.ConsultationNotes.Contains("Call 2 of 3")) skipCount = 2;
@@ -687,6 +698,8 @@ public class PatientService : IPatientService
             "Called" => $"Please enter Room {room} for your consultation with Dr. {doctorName}.",
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",
             "Cancelled" => "Appointment was cancelled.",
+            "Skipped" => $"Missed call. Please report to {stationName} ({stationFloor}) or Room {room} within 60 minutes to retain your place.",
+            "Expired" => "Consultation slip has expired.",
             _ => $"Please proceed to {stationFloor}."
         };
 
@@ -707,11 +720,11 @@ public class PatientService : IPatientService
             PriorityScore = t.PriorityScore,
             BaseWeight = t.BaseWeight,
             TriageLevel = t.TriageAssessment?.TriageLevel,
-            SpO2 = t.TriageAssessment?.SpO2,
-            SystolicBp = t.TriageAssessment?.SystolicBp,
-            DiastolicBp = t.TriageAssessment?.DiastolicBp,
-            HeartRate = t.TriageAssessment?.HeartRate,
-            Temperature = t.TriageAssessment?.Temperature,
+            SpO2 = t.TriageAssessment != null && t.TriageAssessment.SpO2 > 0 ? t.TriageAssessment.SpO2 : null,
+            SystolicBp = t.TriageAssessment != null && t.TriageAssessment.SystolicBp > 0 ? t.TriageAssessment.SystolicBp : null,
+            DiastolicBp = t.TriageAssessment != null && t.TriageAssessment.DiastolicBp > 0 ? t.TriageAssessment.DiastolicBp : null,
+            HeartRate = t.TriageAssessment != null && t.TriageAssessment.HeartRate > 0 ? t.TriageAssessment.HeartRate : null,
+            Temperature = t.TriageAssessment != null && t.TriageAssessment.Temperature > 0 ? t.TriageAssessment.Temperature : null,
             PainScale = t.TriageAssessment?.PainScale,
             NurseNotes = t.TriageAssessment?.NurseNotes,
             NurseName = t.TriageAssessment?.NurseUser?.FullName,

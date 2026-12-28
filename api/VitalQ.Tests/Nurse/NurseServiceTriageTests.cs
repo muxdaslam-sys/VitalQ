@@ -382,6 +382,77 @@ public class NurseServiceTriageTests
     }
 
     [Fact]
+    public async Task RecordVitalsAndTriageAsync_SpO2Decimal94Point5_AssignsYellowAndEnforcesGuards()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var nurseUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "nurse.ctas",
+            FullName = "Nurse CTAS",
+            Role = "Nurse",
+            PhoneNumber = "5553334444",
+            Password = "pass",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var token = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-945",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Booked",
+            BookedAtUtc = DateTime.UtcNow
+        };
+        await context.Users.AddAsync(nurseUser);
+        await context.QueueTokens.AddAsync(token);
+        await context.SaveChangesAsync();
+
+        var service = new NurseService(context);
+
+        // All-empty vitals rejected
+        var emptyAct = () => service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest());
+        await emptyAct.Should().ThrowAsync<ArgumentException>();
+
+        // Impossible BP rejected
+        var badBpAct = () => service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest { SystolicBp = 80, DiastolicBp = 90 });
+        await badBpAct.Should().ThrowAsync<ArgumentException>();
+
+        // Override enabled without level rejected
+        var badOverrideAct = () => service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest { IsManualOverride = true, OverrideReason = "Reason" });
+        await badOverrideAct.Should().ThrowAsync<ArgumentException>();
+
+        // SpO2 = 94.5 must be Yellow (not Green)
+        var res = await service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest { SpO2 = 94.5m });
+        res.TriageLevel.Should().Be("Yellow");
+        res.SystolicBp.Should().BeNull();
+        res.HeartRate.Should().BeNull();
+
+        // Cannot cancel or triage a Called token
+        token.Status = "Called";
+        await context.SaveChangesAsync();
+        var cancelCalled = () => service.CancelTokenAsync(token.Id, nurseUser.Id, "test");
+        await cancelCalled.Should().ThrowAsync<InvalidOperationException>();
+        var triageCalled = () => service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest { SpO2 = 98m });
+        await triageCalled.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task SearchPatientsAsync_MrnPrefixOnly_ReturnsEmpty()
+    {
+        using var context = TestDbContextFactory.Create();
+        await TestDbContextFactory.SeedTestClinicAsync(context);
+        var service = new NurseService(context);
+
+        (await service.SearchPatientsAsync("MRN")).Should().BeEmpty();
+        (await service.SearchPatientsAsync("MRN-")).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CancelTokenAsync_WaitingStatus_TransfersToCasualtyWithCustomReason()
     {
         // Arrange
