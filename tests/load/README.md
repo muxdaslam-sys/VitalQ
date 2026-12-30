@@ -48,8 +48,16 @@ k6 run -e BASE_URL=http://127.0.0.1:5089 tests/load/stress.js
 k6 run -e BASE_URL=http://127.0.0.1:5089 tests/load/signalr.js
 ```
 
-## Real Measured Results (Update Only With Actual Run Output)
+## Real Measured Results (GitHub Actions Run [`52688020440`](https://github.com/muxdaslam-sys/VitalQ/actions/runs/52688020440))
 
-| Date | Environment | Profile | Peak VUs | RPS | p50 | p95 | p99 | 5xx Error % | 429 Shielded |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Pending first run* | GitHub Actions (`ubuntu-latest`, SQL 2022, Redis) | - | - | - | - | - | - | - | - |
+Environment: `ubuntu-latest` (Docker SQL Server 2022 + Redis Alpine + `.NET 8` Release API, loopback network).
+
+| Date | Profile | Peak VUs | Total Requests | RPS | p50 | p95 | 5xx Error % | Notes |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| 2026-12-30 | `smoke` | 5 | 200 | 9.9 | 0.68 ms | 35.62 ms | 0% | 0 rate-limited |
+| 2026-12-30 | `load` | 100 | 18,061 | 179.6 | 0.16 ms | 0.29 ms | 0% | 11,964 `HTTP 429` shielded |
+| 2026-12-30 | `spike` | 300 | 49,134 | 611.7 | 0.70 ms | 1.52 ms | 0% | 24,367 `HTTP 429` shielded |
+| 2026-12-30 | `stress` | 500 | 198,789 | 1,983.8 | 0.42 ms | 1.95 ms | 0% | 66,203 `HTTP 429` shielded |
+| 2026-12-30 | `signalr` | 50 | 1,424 | 21.9 | 0.23 ms | 0.40 ms | 0% | 34 WS handshakes verified |
+
+All 3 real SQL Server 2022 integration tests (migrations + idempotent seed, 20-way atomic `TokenGenerator`, and `ExecuteUpdateAsync` expiry sweep sparing active `Called` visits) passed on the same run. Total requests processed: **267,608** (`0%` `5xx`).
