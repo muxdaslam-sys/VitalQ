@@ -355,7 +355,7 @@ public class DoctorService : IDoctorService
     /// <summary>
     /// Re-broadcasts the summon chime and room alert for an already-called patient.
     /// </summary>
-    public async Task<QueueTokenResponse?> ResummonPatientAsync(Guid tokenId, Guid doctorId, bool isAdmin = false)
+    public async Task<QueueTokenResponse> ResummonPatientAsync(Guid tokenId, Guid doctorId, bool isAdmin = false)
     {
         var query = _context.QueueTokens
             .AsNoTracking()

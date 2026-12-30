@@ -29,7 +29,6 @@ import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-
   standalone: true,
   imports: [CommonModule, FormsModule, TeleportToBodyDirective, BrandLogoComponent],
   templateUrl: './login.component.html',
-  styleUrl: './login.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class LoginComponent implements OnInit {

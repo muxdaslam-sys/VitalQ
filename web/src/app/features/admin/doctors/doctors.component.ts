@@ -17,7 +17,6 @@ import { TeleportToBodyDirective } from '../../../shared/directives/teleport.dir
   standalone: true,
   imports: [CommonModule, FormsModule, TeleportToBodyDirective],
   templateUrl: './doctors.component.html',
-  styleUrl: './doctors.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DoctorsComponent implements OnInit, OnDestroy {

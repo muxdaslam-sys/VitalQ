@@ -24,6 +24,14 @@ param entraAdminLogin string = 'Muhammed Aslam'
 @description('Microsoft Entra ID administrator Object ID.')
 param entraAdminObjectId string = '78710e79-cdd8-44d8-ba24-adb943c9cfe8'
 
+@description('Microsoft Entra ID administrator principal type (User, Group, or Application).')
+@allowed([
+  'User'
+  'Group'
+  'Application'
+])
+param entraAdminPrincipalType string = 'Group'
+
 @description('JWT Secret Key to seed into Key Vault.')
 @secure()
 param jwtKeySecretValue string = ''
@@ -94,6 +102,7 @@ module sqlServer 'modules/sqlServer.bicep' = {
     administratorLoginPassword: sqlAdministratorLoginPassword
     entraAdminLogin: entraAdminLogin
     entraAdminObjectId: entraAdminObjectId
+    entraAdminPrincipalType: entraAdminPrincipalType
     tags: tags
   }
 }
@@ -116,6 +125,15 @@ module containerApps 'modules/containerApps.bicep' = {
     apiMinReplicas: apiMinReplicas
     webMinReplicas: webMinReplicas
     tags: tags
+  }
+}
+
+// 5b. Grant API Managed Identity Key Vault secret access without wiping existing policies
+module keyVaultAccessPolicy 'modules/keyVaultAccessPolicy.bicep' = {
+  name: 'deploy-key-vault-access-policy'
+  params: {
+    keyVaultName: keyVault.outputs.name
+    apiPrincipalId: containerApps.outputs.apiPrincipalId
   }
 }
 

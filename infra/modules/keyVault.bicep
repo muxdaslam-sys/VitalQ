@@ -4,9 +4,6 @@ param keyVaultName string = 'kv-vitalq-prod'
 @description('Azure region for the deployment.')
 param location string = resourceGroup().location
 
-@description('Principal ID of the ca-vitalq-api Managed Identity for secret access.')
-param apiPrincipalId string = ''
-
 @description('Optional initial JWT Secret Key to store in Key Vault.')
 @secure()
 param jwtKeySecretValue string = ''
@@ -30,18 +27,6 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableSoftDelete: true
     softDeleteRetentionInDays: 90
     enableRbacAuthorization: false
-    accessPolicies: !empty(apiPrincipalId) ? [
-      {
-        tenantId: subscription().tenantId
-        objectId: apiPrincipalId
-        permissions: {
-          secrets: [
-            'get'
-            'list'
-          ]
-        }
-      }
-    ] : []
   }
 }
 

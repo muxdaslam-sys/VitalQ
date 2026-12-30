@@ -195,11 +195,6 @@ public class DoctorController : ControllerBase
         try
         {
             var token = await _doctorService.ResummonPatientAsync(id, doctorId, isAdmin);
-            if (token == null)
-            {
-                return NotFound(new { message = "Token was not found in Called status." });
-            }
-
             await _notificationService.NotifyPatientCalledAsync(token);
             return Ok(token);
         }

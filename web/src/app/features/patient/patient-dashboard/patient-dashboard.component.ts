@@ -28,7 +28,6 @@ import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, TeleportToBodyDirective, TokenSlipComponent],
   templateUrl: './patient-dashboard.component.html',
-  styleUrls: ['./patient-dashboard.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class PatientDashboardComponent implements OnInit, OnDestroy {

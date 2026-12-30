@@ -128,7 +128,8 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
    * Queries public backend API for token status today.
    */
   fetchToken(tokenNumber: string): void {
-    if (this.token()?.tokenNumber?.toUpperCase() !== tokenNumber.trim().toUpperCase()) {
+    const requestedToken = tokenNumber.trim().toUpperCase();
+    if (this.token()?.tokenNumber?.toUpperCase() !== requestedToken) {
       this.hasCalledAlerted.set(false);
     }
     this.isLoading.set(true);
@@ -136,6 +137,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
 
     this.bookingService.trackToken(tokenNumber).subscribe({
       next: (data) => {
+        if (this.isDestroyed) return;
         this.token.set(data);
         this.isLoading.set(false);
         this.checkIfCalled(data);
@@ -157,6 +159,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
         }
       },
       error: (err) => {
+        if (this.isDestroyed) return;
         this.token.set(null);
         this.isLoading.set(false);
         this.errorMessage.set(
@@ -180,8 +183,10 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
    * Silently refreshes active token in the background without triggering loading screen.
    */
   fetchTokenSilently(tokenNumber: string): void {
+    const requested = tokenNumber.trim().toUpperCase();
     this.bookingService.trackToken(tokenNumber, true).subscribe({
       next: (data) => {
+        if (this.isDestroyed || this.token()?.tokenNumber?.toUpperCase() !== requested) return;
         this.token.set(data);
         this.checkIfCalled(data);
       },
@@ -234,7 +239,13 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
         }
       });
 
-      this.subs.push(callSub, updateSub);
+      const scoresSub = this.signalR.onScoresRecalculated$.subscribe(() => {
+        if (this.token()) {
+          this.fetchTokenSilently(this.token()!.tokenNumber);
+        }
+      });
+
+      this.subs.push(callSub, updateSub, scoresSub);
     });
   }
 

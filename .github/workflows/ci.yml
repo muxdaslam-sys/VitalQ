@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   # =========================================================================
-  # 1. BACKEND CI: .NET 8 Build & 53 Automated xUnit Tests
+  # 1. BACKEND CI: .NET 8 Build & 99 Automated xUnit Tests
   # =========================================================================
   backend-ci:
     name: Backend Build (.NET 8)
@@ -41,7 +41,7 @@ jobs:
       - name: Build Solution (Release with Zero Warnings)
         run: dotnet build api/VitalQ.sln --configuration Release --no-restore --warnaserror
 
-      - name: Run Backend Tests with Code Coverage (76 xUnit & Integration Tests)
+      - name: Run Backend Tests with Code Coverage (99 xUnit & Integration Tests)
         run: dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage" --results-directory ./coverage
 
       - name: Upload Backend Coverage Artifact
@@ -63,7 +63,7 @@ jobs:
           echo "Idempotent database migration script validated successfully."
 
   # =========================================================================
-  # 2. FRONTEND CI: Angular 19 Build & 13 Headless Jasmine Tests
+  # 2. FRONTEND CI: Angular 19 Build & 39 Headless Jasmine Tests
   # =========================================================================
   frontend-ci:
     name: Frontend Build (Angular 19)
@@ -83,7 +83,7 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm --prefix web ci
 
-      - name: Run Frontend Tests with Code Coverage (21 Jasmine Tests)
+      - name: Run Frontend Tests with Code Coverage (39 Jasmine Tests)
         run: npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox --code-coverage
 
       - name: Upload Frontend Coverage Artifact
@@ -113,7 +113,7 @@ jobs:
             -t vitalq-api:${{ github.sha }} ./api
 
       - name: Scan Backend Container for Vulnerabilities (Aquasec Trivy)
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: vitalq-api:${{ github.sha }}
           format: 'table'
@@ -128,7 +128,7 @@ jobs:
             -t vitalq-web:${{ github.sha }} ./web
 
       - name: Scan Frontend Container for Vulnerabilities (Aquasec Trivy)
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: vitalq-web:${{ github.sha }}
           format: 'table'
@@ -181,7 +181,7 @@ jobs:
       - name: Build Angular Production Bundle
         run: npm --prefix web run build
 
-      - name: Run Playwright Clinical Journey E2E Suite (6 E2E Tests)
+      - name: Run Playwright Clinical Journey E2E Suite (7 E2E Tests)
         run: npm --prefix web run e2e
 
       - name: Upload Playwright Report on Failure

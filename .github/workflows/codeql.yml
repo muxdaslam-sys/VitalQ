@@ -2,7 +2,7 @@ name: VitalQ DevSecOps - CodeQL Static Application Security Testing (SAST)
 
 on:
   push:
-    branches: [ main, "feat/**", "fix/**" ]
+    branches: [ main, "feat/**", "fix/**", "perf/**" ]
   pull_request:
     branches: [ main ]
   schedule:

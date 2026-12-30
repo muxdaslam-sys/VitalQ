@@ -6,8 +6,7 @@ import { ConnectionStatusOverlayComponent } from './shared/components/connection
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, ConnectionStatusOverlayComponent],
-  templateUrl: './app.component.html',
-  styleUrl: './app.component.css'
+  templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {
   title = 'vitalq-web';

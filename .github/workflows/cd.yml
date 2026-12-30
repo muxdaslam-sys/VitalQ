@@ -14,6 +14,9 @@ concurrency:
   group: production-deployment
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   # =========================================================================
   # 1. PRE-DEPLOYMENT QUALITY GATE: Enforce tests before Azure deployment
@@ -36,7 +39,7 @@ jobs:
           dotnet restore api/VitalQ.sln
           dotnet build api/VitalQ.sln --configuration Release --no-restore --warnaserror
 
-      - name: Run Backend Tests (84 Tests)
+      - name: Run Backend Tests (99 Tests)
         run: dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --configuration Release --no-build --verbosity normal
 
       - name: Install dotnet-ef CLI Tool (.NET 8)
@@ -143,7 +146,7 @@ jobs:
       - name: Deploy Backend Revision to Azure Container Apps
         id: deploy-backend
         run: |
-          REV_SUFFIX="rel-$(echo "${{ github.sha }}" | cut -c1-7)"
+          REV_SUFFIX="rel-$(echo "${{ github.sha }}" | cut -c1-7)-${{ github.run_number }}"
           echo "Deploying backend revision suffix: $REV_SUFFIX..."
           az containerapp update \
             --name ca-vitalq-api \
@@ -154,7 +157,7 @@ jobs:
       - name: Deploy Frontend Revision to Azure Container Apps
         id: deploy-frontend
         run: |
-          REV_SUFFIX="rel-$(echo "${{ github.sha }}" | cut -c1-7)"
+          REV_SUFFIX="rel-$(echo "${{ github.sha }}" | cut -c1-7)-${{ github.run_number }}"
           echo "Deploying frontend revision suffix: $REV_SUFFIX..."
           az containerapp update \
             --name ca-vitalq-web \
@@ -181,7 +184,7 @@ jobs:
             echo "URL: $url"
 
             for i in $(seq 1 $max_retries); do
-              STATUS=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 --max-time 10 "$url" || echo "000")
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 --max-time 10 "$url") || STATUS="000"
               if [ "$STATUS" = "$expected" ]; then
                 echo "SUCCESS: $name responded with HTTP $STATUS on attempt $i."
                 return 0
@@ -204,14 +207,28 @@ jobs:
           # 3. Frontend Web Client (Validates Nginx Alpine & Angular 19 SPA)
           probe_endpoint "https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io/" "200" "Frontend Web Client" || true
 
-          # Automated Rollback Guard: Revert traffic to previous revision if any probe failed
-          if [ $FAILED_COUNT -ne 0 ]; then
-            echo "CRITICAL: $FAILED_COUNT health checks failed! Initiating automated zero-downtime rollback..."
-            PREV_REV=$(az containerapp revision list --name ca-vitalq-api --resource-group rg-vitalq-prod-centralindia --query "[?properties.active].name" -o tsv | tail -n 2 | head -n 1)
-            if [ -n "$PREV_REV" ]; then
-              echo "Activating previous stable API revision: $PREV_REV..."
-              az containerapp revision activate --name ca-vitalq-api --resource-group rg-vitalq-prod-centralindia --revision "$PREV_REV"
+          # Automated Rollback Guard: Revert both API and Web traffic to previous healthy revision if any probe failed
+          rollback_app() {
+            local app_name="$1"
+            local prev_rev
+            prev_rev=$(az containerapp revision list \
+              --name "$app_name" \
+              --resource-group rg-vitalq-prod-centralindia \
+              --query "sort_by([?properties.active], &properties.createdTime)[-2].name" \
+              -o tsv)
+            if [ -n "$prev_rev" ]; then
+              echo "Rolling back $app_name traffic to previous revision: $prev_rev..."
+              az containerapp revision activate --name "$app_name" --resource-group rg-vitalq-prod-centralindia --revision "$prev_rev"
+              az containerapp ingress traffic set --name "$app_name" --resource-group rg-vitalq-prod-centralindia --revision-weight "$prev_rev=100"
+            else
+              echo "WARNING: No previous active revision found for $app_name."
             fi
+          }
+
+          if [ $FAILED_COUNT -ne 0 ]; then
+            echo "CRITICAL: $FAILED_COUNT health checks failed! Initiating automated rollback..."
+            rollback_app "ca-vitalq-api"
+            rollback_app "ca-vitalq-web"
             exit 1
           fi
 
@@ -220,9 +237,10 @@ jobs:
       - name: Generate Deployment Summary
         if: always()
         run: |
+          STATUS_TEXT="${{ job.status }}"
           echo "### Production Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Service | Status | Live Endpoint |" >> $GITHUB_STEP_SUMMARY
           echo "| :--- | :--- | :--- |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Web Client** | Deployed | [ca-vitalq-web](https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io) |" >> $GITHUB_STEP_SUMMARY
-          echo "| **API Service** | Deployed | [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io) |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Web Client** | $STATUS_TEXT | [ca-vitalq-web](https://ca-vitalq-web.politeisland-88851c55.centralindia.azurecontainerapps.io) |" >> $GITHUB_STEP_SUMMARY
+          echo "| **API Service** | $STATUS_TEXT | [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io) |" >> $GITHUB_STEP_SUMMARY
           echo "| **Image Tag** | \`${{ github.sha }}\` | \`crvitalqprod.azurecr.io\` |" >> $GITHUB_STEP_SUMMARY
