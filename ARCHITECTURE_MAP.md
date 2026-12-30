@@ -1,7 +1,7 @@
 # VitalQ - Universal Architecture & Code Map
 
 > **Single Source of Truth**: This file replaces `web/ARCHITECTURE.md` and maps both backend (`api/`) and frontend (`web/`) so any engineer or AI chat understands the entire system in 2 minutes without guessing.  
-> **Last Synced**: 2026-12-28 (Release `v1.4.0`, Batch 2 Clinical Logic & Migration)  
+> **Last Synced**: 2026-12-30 (Release `v1.5.0`, Batch 3 Performance, Reliability & Polish)  
 > **Rule**: Always inspect the real source file linked below before proposing or editing code.
 
 ---
@@ -103,6 +103,8 @@ Hub route: `/hubs/queue` ([`QueueHub.cs`](file:///d:/Projects/VitalQ/api/VitalQ.
 - Runs every 60 seconds behind an atomic Redis leader lock (120s TTL + Lua release).
 - Formula: `PriorityScore = BaseWeight + (ElapsedMinutes * 2)`.
 - Green promotes to `500` after 60 minutes waiting; Yellow and promoted Green are capped at `999` so Red (`1000+`) is never bypassed.
+- Broadcasts `QueueScoresRecalculated` only to affected `doctor-{id}`, `doctor-public-{id}`, and `nurse-station` groups (both rescored doctors from `RecalculateQueueScoresWithDoctorsAsync()` and auto-expired hold/prior-day doctors from `ExpireStaleTokensWithDoctorsAsync()`, keeping idle doctor consoles quiet); returns empty list on `DbUpdateConcurrencyException` so rolled-back ticks do not broadcast.
+- JSON API timestamps serialize as UTC ISO-8601 ending with `'Z'` via converters in [`Program.cs`](file:///d:/Projects/VitalQ/api/VitalQ.API/Program.cs).
 
 ---
 

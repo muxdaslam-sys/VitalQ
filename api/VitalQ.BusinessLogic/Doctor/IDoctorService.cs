@@ -97,9 +97,19 @@ public interface IDoctorService
     Task<bool> RecalculateQueueScoresAsync();
 
     /// <summary>
+    /// Recalculates dynamic wait-time priority scores and returns distinct DoctorIds whose queues changed.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> RecalculateQueueScoresWithDoctorsAsync();
+
+    /// <summary>
     /// Sweeps and marks unvisited stale tokens from past days as expired.
     /// </summary>
     Task<int> ExpireStaleTokensAsync();
+
+    /// <summary>
+    /// Sweeps stale unvisited tokens and 60-minute abandoned holds, returning distinct affected DoctorIds.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ExpireStaleTokensWithDoctorsAsync();
 
     #endregion
 }

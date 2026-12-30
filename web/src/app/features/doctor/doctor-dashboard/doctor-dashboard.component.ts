@@ -686,10 +686,17 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
     }
 
     this.expandedVitalsTokenId.set(token.id);
+    const requestedTokenId = token.id;
     this.extractOrFetchVitals(
       token,
-      (vitals) => this.expandedVitalsData.set(vitals),
-      (loading) => this.isLoadingExpandedVitals.set(loading)
+      (vitals) => {
+        if (this.expandedVitalsTokenId() !== requestedTokenId) return;
+        this.expandedVitalsData.set(vitals);
+      },
+      (loading) => {
+        if (this.expandedVitalsTokenId() !== requestedTokenId) return;
+        this.isLoadingExpandedVitals.set(loading);
+      }
     );
   }
 
@@ -700,7 +707,10 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   /**
    * Opens the slide-over drawer displaying past consultations and diagnostic history.
    */
+  private activeHistoryPatientId: string | null = null;
+
   openPatientHistory(patientId: string, patientName: string): void {
+    this.activeHistoryPatientId = patientId;
     this.activeHistoryPatientName.set(patientName);
     this.isHistoryDrawerOpen.set(true);
     this.isLoadingHistory.set(true);
@@ -708,6 +718,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
 
     this.doctorService.getPatientPastEncounters(patientId).subscribe({
       next: (history) => {
+        if (this.activeHistoryPatientId !== patientId) return;
         const sorted = [...history].sort((a, b) => {
           const timeA = parseUtcTimestamp(a.completedAtUtc || a.calledAtUtc || a.bookedAtUtc);
           const timeB = parseUtcTimestamp(b.completedAtUtc || b.calledAtUtc || b.bookedAtUtc);
@@ -717,6 +728,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
         this.isLoadingHistory.set(false);
       },
       error: () => {
+        if (this.activeHistoryPatientId !== patientId) return;
         this.patientHistoryList.set([]);
         this.isLoadingHistory.set(false);
       }

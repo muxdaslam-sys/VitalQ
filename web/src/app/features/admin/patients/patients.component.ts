@@ -110,24 +110,27 @@ export class PatientsComponent implements OnInit {
     this.searchSubject.next(value);
   }
 
-  /** Clears search and reloads latest 50 patients */
+  /** Clears search and reloads latest 50 patients through searchSubject to avoid stale debounced races */
   clearSearch(): void {
     this.searchQuery.set('');
-    this.loadPatients();
+    this.searchSubject.next('');
   }
 
   /** Opens full profile and booking history modal for clicked patient */
   selectPatient(p: PatientDetailResponse): void {
     this.selectedPatient.set(p);
+    const requestedId = p.id;
     // On-demand fetch of detailed visit history when modal is opened
     if (!p.visits || p.visits.length === 0) {
       this.isLoadingPatientDetails.set(true);
-      this.adminService.getPatientById(p.id).subscribe({
+      this.adminService.getPatientById(requestedId).subscribe({
         next: full => {
+          if (this.selectedPatient()?.id !== requestedId) return;
           this.selectedPatient.set(full);
           this.isLoadingPatientDetails.set(false);
         },
         error: () => {
+          if (this.selectedPatient()?.id !== requestedId) return;
           this.isLoadingPatientDetails.set(false);
         }
       });
@@ -142,8 +145,10 @@ export class PatientsComponent implements OnInit {
   /** Copies Medical Record Number to clipboard */
   copyMrn(mrn: string, event: MouseEvent): void {
     event.stopPropagation(); // Prevents triggering row click
-    navigator.clipboard.writeText(mrn);
-    this.toast.success(`Copied MRN: ${mrn}`);
+    navigator.clipboard.writeText(mrn).then(
+      () => this.toast.success(`Copied MRN: ${mrn}`),
+      () => this.toast.error('Could not copy MRN to clipboard.')
+    );
   }
 
   /** Calculates patient's age in years from Date of Birth */

@@ -72,16 +72,31 @@ public class AgingWorker : BackgroundService
                     {
                         var doctorService = scope.ServiceProvider.GetRequiredService<IDoctorService>();
 
-                        // 1. Auto-sweep stale unvisited tokens from previous days
-                        await doctorService.ExpireStaleTokensAsync();
+                        // 1. Auto-sweep stale unvisited tokens from previous days and 60-minute skipped holds
+                        var expiredDoctorIds = await doctorService.ExpireStaleTokensWithDoctorsAsync();
 
                         // 2. Recalculate priority scores for waiting patients
-                        var hasChanges = await doctorService.RecalculateQueueScoresAsync();
+                        var rescoredDoctorIds = await doctorService.RecalculateQueueScoresWithDoctorsAsync();
 
-                        // 3. Only broadcast SignalR if scores actually changed (prevents broadcast spam)
-                        if (hasChanges)
+                        var affectedDoctorIds = new HashSet<Guid>(expiredDoctorIds);
+                        affectedDoctorIds.UnionWith(rescoredDoctorIds);
+
+                        // 3. Broadcast only to affected doctor rooms, their public lounge pings, and nurse desk
+                        //    so idle doctor consoles stay quiet while affected doctors, nurses, and patients update live.
+                        if (affectedDoctorIds.Count > 0)
                         {
-                            await _hubContext.Clients.All.SendAsync("QueueScoresRecalculated", DateTime.UtcNow, cancellationToken: stoppingToken);
+                            var timestamp = DateTime.UtcNow;
+                            foreach (var docId in affectedDoctorIds)
+                            {
+                                var normalizedId = docId.ToString().ToLowerInvariant();
+                                await _hubContext.Clients.Group($"doctor-{normalizedId}")
+                                    .SendAsync("QueueScoresRecalculated", timestamp, cancellationToken: stoppingToken);
+                                await _hubContext.Clients.Group($"doctor-public-{normalizedId}")
+                                    .SendAsync("QueueScoresRecalculated", timestamp, cancellationToken: stoppingToken);
+                            }
+
+                            await _hubContext.Clients.Group("nurse-station")
+                                .SendAsync("QueueScoresRecalculated", timestamp, cancellationToken: stoppingToken);
                         }
                     }
                 }

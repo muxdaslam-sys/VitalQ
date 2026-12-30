@@ -454,6 +454,36 @@ public class DoctorServiceSafetyTests
     }
 
     [Fact]
+    public async Task RecalculateQueueScoresWithDoctorsAsync_ReturnsOnlyAffectedDoctors()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var idleDoctorId = Guid.NewGuid();
+
+        await context.QueueTokens.AddAsync(new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-AG1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BaseWeight = 100,
+            PriorityScore = 100,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-15),
+            TriagedAtUtc = DateTime.UtcNow.AddMinutes(-10)
+        });
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        var affected = await service.RecalculateQueueScoresWithDoctorsAsync();
+
+        affected.Should().ContainSingle().Which.Should().Be(doctor.Id);
+        affected.Should().NotContain(idleDoctorId);
+    }
+
+    [Fact]
     public async Task RequeuePatientAsync_SkippedPatient_RequeuesBackToWaitingWithStrikePreserved()
     {
         // Arrange
@@ -695,5 +725,141 @@ public class DoctorServiceSafetyTests
         var updated = await context.QueueTokens.FirstAsync(t => t.Id == token.Id);
         updated.BaseWeight.Should().Be(500);
         updated.ConsultationNotes!.Split("Auto-Escalated to Urgent").Length.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RequeuePatientAsync_RedWithExistingOlderRed_KeepsPositionOneAfterAgingTick()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var now = DateTime.UtcNow;
+
+        var otherPatient = new VitalQ.Entities.Models.Patient
+        {
+            Id = Guid.NewGuid(),
+            MedicalRecordNumber = "MRN-000099",
+            FullName = "Older Red Patient",
+            PhoneNumber = "5559990001",
+            DateOfBirth = new DateOnly(1980, 1, 1),
+            Gender = "Male",
+            CreatedAtUtc = now
+        };
+        var olderRed = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-RED-OLD",
+            PatientId = otherPatient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            PriorityScore = 1020,
+            BaseWeight = 1000,
+            BookedAtUtc = now.AddMinutes(-15),
+            TriagedAtUtc = now.AddMinutes(-10),
+            AgingAnchorUtc = now.AddMinutes(-10),
+            RowVersion = new byte[] { 1 }
+        };
+        var skippedRed = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-RED-SKIP",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Skipped",
+            PriorityScore = 1000,
+            BaseWeight = 1000,
+            SkipCount = 1,
+            BookedAtUtc = now.AddMinutes(-5),
+            TriagedAtUtc = now.AddMinutes(-4),
+            SkippedAtUtc = now.AddMinutes(-1),
+            TriageAssessment = new TriageAssessment
+            {
+                Id = Guid.NewGuid(),
+                TriageLevel = "Red",
+                AssessedAtUtc = now.AddMinutes(-4)
+            },
+            RowVersion = new byte[] { 1 }
+        };
+        context.Patients.Add(otherPatient);
+        context.QueueTokens.AddRange(olderRed, skippedRed);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        await service.RequeuePatientAsync(skippedRed.Id, doctorUser.Id);
+        await service.RecalculateQueueScoresWithDoctorsAsync();
+
+        var refreshedOlder = await context.QueueTokens.FirstAsync(t => t.Id == olderRed.Id);
+        var refreshedRequeued = await context.QueueTokens.FirstAsync(t => t.Id == skippedRed.Id);
+
+        refreshedRequeued.PriorityScore.Should().BeGreaterThan(refreshedOlder.PriorityScore);
+        refreshedRequeued.AgingAnchorUtc.Should().BeBefore(now.AddMinutes(-10));
+    }
+
+    [Fact]
+    public async Task RequeuePatientAsync_GreenWithOnlyRedAndYellowWaiting_DoesNotEscalateToYellow()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var now = DateTime.UtcNow;
+
+        var redPatient = new VitalQ.Entities.Models.Patient
+        {
+            Id = Guid.NewGuid(),
+            MedicalRecordNumber = "MRN-000101",
+            FullName = "Red Waiting",
+            PhoneNumber = "5559990002",
+            DateOfBirth = new DateOnly(1975, 5, 5),
+            Gender = "Female",
+            CreatedAtUtc = now
+        };
+        var redToken = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-RED-1",
+            PatientId = redPatient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            PriorityScore = 1004,
+            BaseWeight = 1000,
+            BookedAtUtc = now.AddMinutes(-5),
+            TriagedAtUtc = now.AddMinutes(-2),
+            RowVersion = new byte[] { 1 }
+        };
+        var skippedGreen = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-GRN-SKIP",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Skipped",
+            PriorityScore = 100,
+            BaseWeight = 100,
+            SkipCount = 1,
+            BookedAtUtc = now.AddMinutes(-6),
+            TriagedAtUtc = now.AddMinutes(-5),
+            SkippedAtUtc = now.AddMinutes(-1),
+            TriageAssessment = new TriageAssessment
+            {
+                Id = Guid.NewGuid(),
+                TriageLevel = "Green",
+                AssessedAtUtc = now.AddMinutes(-5)
+            },
+            RowVersion = new byte[] { 1 }
+        };
+        context.Patients.Add(redPatient);
+        context.QueueTokens.AddRange(redToken, skippedGreen);
+        await context.SaveChangesAsync();
+
+        var service = new DoctorService(context);
+        await service.RequeuePatientAsync(skippedGreen.Id, doctorUser.Id);
+        await service.RecalculateQueueScoresWithDoctorsAsync();
+
+        var refreshedGreen = await context.QueueTokens.FirstAsync(t => t.Id == skippedGreen.Id);
+        refreshedGreen.BaseWeight.Should().Be(100);
+        refreshedGreen.PriorityScore.Should().Be(100);
+        (refreshedGreen.ConsultationNotes ?? string.Empty).Should().NotContain("Auto-Escalated to Urgent");
     }
 }

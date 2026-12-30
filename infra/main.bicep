@@ -99,7 +99,7 @@ module sqlServer 'modules/sqlServer.bicep' = {
 }
 
 // 5. Container Apps Environment & Microservices (Redis, API, Web)
-var passwordlessSqlConnectionString = 'Server=tcp:${sqlServer.outputs.serverFqdn},1433;Database=${sqlServer.outputs.databaseName};Authentication=Active Directory Default;TrustServerCertificate=True;'
+var passwordlessSqlConnectionString = 'Server=tcp:${sqlServer.outputs.serverFqdn},1433;Database=${sqlServer.outputs.databaseName};Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;'
 
 module containerApps 'modules/containerApps.bicep' = {
   name: 'deploy-container-apps'

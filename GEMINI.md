@@ -1,9 +1,9 @@
 # VitalQ - System Architecture & Context Memory
 
-> **Last Updated**: 2026-12-28  
+> **Last Updated**: 2026-12-30  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
-> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 93 xUnit/Integration Tests)  
+> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 97 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 39 Jasmine Tests & 7 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
@@ -11,9 +11,9 @@
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
-> **Test Coverage**: 139 Automated Tests Across the Stack (93 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
+> **Test Coverage**: 143 Automated Tests Across the Stack (97 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
-> **Release Tag**: `v1.4.0`  
+> **Release Tag**: `v1.5.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
@@ -89,7 +89,7 @@ VitalQ/
 │   │   ├── Models/                     # Entities (User, Patient, QueueToken, NursingStation, etc.)
 │   │   └── DTOs/                       # Data Transfer Objects
 │   │
-│   └── VitalQ.Tests/                   # 78 xUnit Unit, Concurrency & Integration Tests
+│   └── VitalQ.Tests/                   # 97 xUnit Unit, Concurrency & Integration Tests
 │       ├── Admin/                      # AdminServiceTests.cs
 │       ├── Algorithms/                 # MrnGeneratorTests.cs & PriorityScoreCalculatorTests.cs
 │       ├── Auth/                       # AuthServiceTests.cs
@@ -140,7 +140,7 @@ VitalQ/
 
 ### B. Anti-Starvation Priority Aging Loop & 60-Minute Outpatient SLA
 - **Class**: `PriorityScoreCalculator.cs` and `AgingWorker.cs`
-- Every 60 seconds, `AgingWorker` acquires an atomic Redis leader lock (`SET NX EX`) so a single replica runs `IDoctorService.RecalculateQueueScoresAsync()` across scaled-out deployments.
+- Every 60 seconds, `AgingWorker` acquires an atomic Redis leader lock (`SET NX EX`) so a single replica runs `IDoctorService.ExpireStaleTokensWithDoctorsAsync()` and `IDoctorService.RecalculateQueueScoresWithDoctorsAsync()`, broadcasting `QueueScoresRecalculated` only to affected `doctor-{id}`, `doctor-public-{id}`, and `nurse-station` groups.
 - **Dynamic Formula**: `PriorityScore = BaseWeight + (ElapsedWaitingMinutes * 2)`.
 - **60-Minute Outpatient Anti-Starvation SLA**: When a Green patient waits >= 60 minutes, their base weight auto-promotes from `100` to `500` (Yellow equivalent). Combined with their accrued waiting timestamp, they immediately jump ahead of newly arrived Yellow patients.
 - **Red Emergency Firewall**: Yellow and SLA-escalated Green scores are strictly capped at `999`, guaranteeing that emergency Red patients (base weight `1000`) can never be bypassed under any circumstances.
@@ -227,7 +227,7 @@ VitalQ/
 Whenever modifying or analyzing this codebase, every AI agent must strictly follow these rules:
 
 1. **Zero Em/En Dashes**: Never use em dashes or en dashes anywhere in text, documentation, comments, commit messages, or code. Use standard hyphens `-` or colons `:`.
-2. **Preserve 100% Test Pass Rate**: All 139 automated tests (93 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
+2. **Preserve 100% Test Pass Rate**: All 143 automated tests (97 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
    - Backend: `dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --no-restore`
    - Frontend: `npm --prefix web test -- --watch=false`
    - End-to-End: `npm --prefix web run e2e`

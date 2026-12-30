@@ -72,6 +72,9 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
   /** Set of token IDs joined to targeted SignalR groups */
   private joinedTokenIds = new Set<string>();
 
+  /** Set of doctor IDs joined to anonymous public queue-ping SignalR groups */
+  private joinedDoctorPublicIds = new Set<string>();
+
   /** Computed derivation of currently selected token slip */
   selectedToken = computed(() => {
     const list = this.tokens();
@@ -93,6 +96,8 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
     this.subs.forEach(s => s.unsubscribe());
     this.joinedTokenIds.forEach(id => this.signalR.leaveTokenGroup(id));
     this.joinedTokenIds.clear();
+    this.joinedDoctorPublicIds.forEach(docId => this.signalR.leaveDoctorPublicGroup(docId));
+    this.joinedDoctorPublicIds.clear();
   }
 
   //#endregion
@@ -132,7 +137,7 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
    * Refreshes token state without toggling the full-screen loading spinner.
    */
   refreshTokensSilently(): void {
-    this.bookingService.getMyTokens().subscribe({
+    this.bookingService.getMyTokens(true).subscribe({
       next: (data) => {
         this.tokens.set(data);
         this.checkCalledTokens(data);
@@ -177,15 +182,19 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
   private syncTokenGroups(tokenList: QueueToken[]): void {
     if (!this.signalR.isConnected) return;
     const currentIds = new Set(tokenList.map(t => t.id));
+    const currentDoctorIds = new Set(
+      tokenList.map(t => t.doctorId).filter((docId): docId is string => !!docId)
+    );
 
-    // Join any newly loaded active tokens
+    // Join any newly loaded active tokens and their doctor's public ping group
     tokenList.forEach(t => {
       if (!this.joinedTokenIds.has(t.id)) {
         this.signalR.joinTokenGroup(t.id);
-        if (t.doctorId) {
-          this.signalR.joinDoctorPublicGroup(t.doctorId);
-        }
         this.joinedTokenIds.add(t.id);
+      }
+      if (t.doctorId && !this.joinedDoctorPublicIds.has(t.doctorId)) {
+        this.signalR.joinDoctorPublicGroup(t.doctorId);
+        this.joinedDoctorPublicIds.add(t.doctorId);
       }
     });
 
@@ -194,6 +203,14 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
       if (!currentIds.has(id)) {
         this.signalR.leaveTokenGroup(id);
         this.joinedTokenIds.delete(id);
+      }
+    });
+
+    // Leave any doctor public ping groups with no remaining active tokens
+    this.joinedDoctorPublicIds.forEach(docId => {
+      if (!currentDoctorIds.has(docId)) {
+        this.signalR.leaveDoctorPublicGroup(docId);
+        this.joinedDoctorPublicIds.delete(docId);
       }
     });
   }
@@ -283,8 +300,10 @@ export class PatientDashboardComponent implements OnInit, OnDestroy {
   /**
    * Normalizes priority aging score to a 0-100 percentage for progress bar rendering.
    */
-  getAgingProgressPercent(score: number): number {
-    return Math.min(Math.round(score), 100);
+  getAgingProgressPercent(score: number, baseWeight = 100): number {
+    // Shows progress toward the 60-minute anti-starvation SLA (60m * 2 pts/min = +120 pts)
+    const gained = Math.max(0, score - baseWeight);
+    return Math.min(Math.round((gained / 120) * 100), 100);
   }
 
   /**

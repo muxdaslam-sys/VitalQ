@@ -521,13 +521,18 @@ public class DoctorService : IDoctorService
         if (triageLevel == "Red")
         {
             token.BaseWeight = PriorityScoreCalculator.BaseWeightRed; // 1000
-            token.AgingAnchorUtc = now;
             var highestRed = waitingQueue
                 .Where(t => t.BaseWeight >= PriorityScoreCalculator.BaseWeightRed)
                 .Select(t => t.PriorityScore)
-                .DefaultIfEmpty(PriorityScoreCalculator.BaseWeightRed - 1)
+                .DefaultIfEmpty(PriorityScoreCalculator.BaseWeightRed - 2)
                 .Max();
-            token.PriorityScore = Math.Max(PriorityScoreCalculator.BaseWeightRed, highestRed + 1);
+            var targetScore = Math.Max(
+                PriorityScoreCalculator.BaseWeightRed,
+                highestRed % 2 == 0 ? highestRed + 2 : highestRed + 1);
+            token.PriorityScore = targetScore;
+            // Backdate AgingAnchorUtc to match targetScore (+2 pts/min) so the next 60s AgingWorker tick keeps Position #1
+            var equivalentWaitingMinutes = Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightRed) / 2);
+            token.AgingAnchorUtc = now.AddMinutes(-equivalentWaitingMinutes);
         }
         // ─────────────────────────────────────────────────────────────────
         // SCENARIO B: YELLOW (Urgent / CTAS 2) -> AHEAD OF GREEN, BEHIND EARLIER YELLOW
@@ -557,19 +562,25 @@ public class DoctorService : IDoctorService
                     PriorityScoreCalculator.GreenMaxCeiling,
                     Math.Max(PriorityScoreCalculator.BaseWeightGreen, thirdPatient.PriorityScore - 1)
                 );
-                token.PriorityScore = targetScore;
-                int equivalentWaitingMinutes = Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2);
+                int equivalentWaitingMinutes = Math.Min(
+                    PriorityScoreCalculator.GreenSlaThresholdMinutes - 1,
+                    Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2)
+                );
+                token.PriorityScore = PriorityScoreCalculator.BaseWeightGreen + (equivalentWaitingMinutes * 2);
                 token.AgingAnchorUtc = now.AddMinutes(-equivalentWaitingMinutes);
             }
-            else if (waitingQueue.Count > 0)
+            else if (routineWaiting.Count > 0)
             {
-                var lastPatient = waitingQueue.Last();
+                var lastRoutinePatient = routineWaiting.Last();
                 int targetScore = Math.Min(
                     PriorityScoreCalculator.GreenMaxCeiling,
-                    Math.Max(PriorityScoreCalculator.BaseWeightGreen, lastPatient.PriorityScore - 1)
+                    Math.Max(PriorityScoreCalculator.BaseWeightGreen, lastRoutinePatient.PriorityScore - 1)
                 );
-                token.PriorityScore = targetScore;
-                int equivalentWaitingMinutes = Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2);
+                int equivalentWaitingMinutes = Math.Min(
+                    PriorityScoreCalculator.GreenSlaThresholdMinutes - 1,
+                    Math.Max(0, (targetScore - PriorityScoreCalculator.BaseWeightGreen) / 2)
+                );
+                token.PriorityScore = PriorityScoreCalculator.BaseWeightGreen + (equivalentWaitingMinutes * 2);
                 token.AgingAnchorUtc = now.AddMinutes(-equivalentWaitingMinutes);
             }
             else
@@ -722,16 +733,22 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<bool> RecalculateQueueScoresAsync()
     {
+        var affected = await RecalculateQueueScoresWithDoctorsAsync();
+        return affected.Count > 0;
+    }
+
+    public async Task<IReadOnlyList<Guid>> RecalculateQueueScoresWithDoctorsAsync()
+    {
         var (todayUtc, tomorrowUtc) = ClinicTime.GetTodayUtcRange();
 
         var waitingTokens = await _context.QueueTokens
             .Where(t => t.Status == "Waiting" && t.BookedAtUtc >= todayUtc && t.BookedAtUtc < tomorrowUtc && t.TriagedAtUtc.HasValue)
             .ToListAsync();
 
-        if (!waitingTokens.Any()) return false;
+        if (!waitingTokens.Any()) return Array.Empty<Guid>();
 
         var now = DateTime.UtcNow;
-        bool hasChanges = false;
+        var affectedDoctorIds = new HashSet<Guid>();
 
         foreach (var token in waitingTokens)
         {
@@ -740,7 +757,7 @@ public class DoctorService : IDoctorService
             if (newScore != token.PriorityScore)
             {
                 token.PriorityScore = newScore;
-                hasChanges = true;
+                affectedDoctorIds.Add(token.DoctorId);
             }
 
             // 60-Minute Anti-Starvation SLA Auto-Escalation:
@@ -755,16 +772,24 @@ public class DoctorService : IDoctorService
                         ? "[60m+ Wait: Auto-Escalated to Urgent]"
                         : $"{token.ConsultationNotes} [60m+ Wait: Auto-Escalated to Urgent]";
                 }
-                hasChanges = true;
+                affectedDoctorIds.Add(token.DoctorId);
             }
         }
 
-        if (hasChanges)
+        if (affectedDoctorIds.Count > 0)
         {
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A doctor/nurse updated a token concurrently; do not broadcast a rolled-back tick
+                return Array.Empty<Guid>();
+            }
         }
 
-        return hasChanges;
+        return affectedDoctorIds.ToList();
     }
 
     /// <summary>
@@ -773,13 +798,36 @@ public class DoctorService : IDoctorService
     /// </summary>
     public async Task<int> ExpireStaleTokensAsync()
     {
+        var (expiredCount, _) = await ExpireStaleTokensCoreAsync();
+        return expiredCount;
+    }
+
+    public async Task<IReadOnlyList<Guid>> ExpireStaleTokensWithDoctorsAsync()
+    {
+        var (_, affectedDoctorIds) = await ExpireStaleTokensCoreAsync();
+        return affectedDoctorIds;
+    }
+
+    private async Task<(int ExpiredCount, IReadOnlyList<Guid> AffectedDoctorIds)> ExpireStaleTokensCoreAsync()
+    {
         var (todayUtc, _) = ClinicTime.GetTodayUtcRange();
         var now = DateTime.UtcNow;
         var holdThreshold = now.AddMinutes(-60);
 
+        var priorDayQuery = _context.QueueTokens
+            .Where(t => t.BookedAtUtc < todayUtc && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Skipped"));
+
+        var holdQuery = _context.QueueTokens
+            .Where(t => t.Status == "Skipped" && t.BookedAtUtc >= todayUtc &&
+                        ((t.SkippedAtUtc.HasValue && t.SkippedAtUtc.Value <= holdThreshold) ||
+                         (!t.SkippedAtUtc.HasValue && t.CalledAtUtc.HasValue && t.CalledAtUtc.Value <= holdThreshold) ||
+                         (!t.SkippedAtUtc.HasValue && !t.CalledAtUtc.HasValue && t.BookedAtUtc <= holdThreshold)));
+
+        var priorDayDoctorIds = await priorDayQuery.AsNoTracking().Select(t => t.DoctorId).Distinct().ToListAsync();
+        var holdDoctorIds = await holdQuery.AsNoTracking().Select(t => t.DoctorId).Distinct().ToListAsync();
+
         // 1. Expire unvisited tokens from prior dates (do NOT auto-expire active Called consultations crossing midnight IST)
-        var priorDayExpired = await _context.QueueTokens
-            .Where(t => t.BookedAtUtc < todayUtc && (t.Status == "Booked" || t.Status == "Waiting" || t.Status == "Skipped"))
+        var priorDayExpired = await priorDayQuery
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, t => t.BookedAtUtc)
@@ -788,11 +836,7 @@ public class DoctorService : IDoctorService
                     : t.ConsultationNotes + " [Expired - Patient did not attend on scheduled date.]"));
 
         // 2. Auto-expire abandoned on-hold tokens exceeding 60-minute grace window measured from SkippedAtUtc
-        var holdExpired = await _context.QueueTokens
-            .Where(t => t.Status == "Skipped" && t.BookedAtUtc >= todayUtc &&
-                        ((t.SkippedAtUtc.HasValue && t.SkippedAtUtc.Value <= holdThreshold) ||
-                         (!t.SkippedAtUtc.HasValue && t.CalledAtUtc.HasValue && t.CalledAtUtc.Value <= holdThreshold) ||
-                         (!t.SkippedAtUtc.HasValue && !t.CalledAtUtc.HasValue && t.BookedAtUtc <= holdThreshold)))
+        var holdExpired = await holdQuery
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, "Expired")
                 .SetProperty(t => t.CompletedAtUtc, now)
@@ -800,7 +844,15 @@ public class DoctorService : IDoctorService
                     ? "Expired - Skipped hold window exceeded 60 minutes without check-in."
                     : t.ConsultationNotes + " [Expired - Skipped hold window exceeded 60 minutes without check-in.]"));
 
-        return priorDayExpired + holdExpired;
+        var totalExpired = priorDayExpired + holdExpired;
+        if (totalExpired == 0)
+        {
+            return (0, Array.Empty<Guid>());
+        }
+
+        var affectedDoctorIds = new HashSet<Guid>(priorDayDoctorIds);
+        affectedDoctorIds.UnionWith(holdDoctorIds);
+        return (totalExpired, affectedDoctorIds.ToList());
     }
 
     private static string AppendOrReplaceSkipAudit(string? existingNotes, string newAuditTag)

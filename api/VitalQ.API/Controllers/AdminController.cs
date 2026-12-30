@@ -25,15 +25,18 @@ public class AdminController : ControllerBase
     private readonly IAdminService _adminService;
     private readonly IQueueNotificationService _notificationService;
     private readonly IDistributedCache? _distributedCache;
+    private readonly ILogger<AdminController>? _logger;
 
     public AdminController(
         IAdminService adminService,
         IQueueNotificationService notificationService,
-        IDistributedCache? distributedCache = null)
+        IDistributedCache? distributedCache = null,
+        ILogger<AdminController>? logger = null)
     {
         _adminService = adminService;
         _notificationService = notificationService;
         _distributedCache = distributedCache;
+        _logger = logger;
     }
 
     #region 0. Dashboard Stats & Analytics
@@ -50,8 +53,9 @@ public class AdminController : ControllerBase
             var stats = await _adminService.GetDashboardStatsAsync();
             return Ok(stats);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while fetching admin dashboard statistics.");
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while fetching dashboard statistics." });
         }
     }
@@ -90,8 +94,9 @@ public class AdminController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while creating staff user account.");
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while creating the user account." });
         }
     }
@@ -141,8 +146,9 @@ public class AdminController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while updating staff user {UserId}.", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while updating the user account." });
         }
     }
@@ -180,8 +186,9 @@ public class AdminController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while creating doctor profile.");
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while creating the doctor profile." });
         }
     }
@@ -217,8 +224,9 @@ public class AdminController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while updating doctor profile {DoctorId}.", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while updating the doctor profile." });
         }
     }
@@ -243,8 +251,9 @@ public class AdminController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while updating status for doctor {DoctorId}.", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while updating doctor status." });
         }
     }
@@ -278,8 +287,9 @@ public class AdminController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while creating department.");
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while creating the department." });
         }
     }
@@ -299,8 +309,9 @@ public class AdminController : ControllerBase
         {
             return NotFound(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while updating department {DepartmentId}.", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while updating the department." });
         }
     }
@@ -338,8 +349,9 @@ public class AdminController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while creating nursing station.");
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while creating the nursing station." });
         }
     }
@@ -363,8 +375,9 @@ public class AdminController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger?.LogError(ex, "Error while updating nursing station {StationId}.", id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An internal error occurred while updating the nursing station." });
         }
     }
