@@ -68,7 +68,7 @@
           <!-- Full Name -->
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Patient Full Name *</label>
-            <input type="text" [(ngModel)]="walkInForm.fullName" name="walkInName" required placeholder="e.g. John Doe"
+            <input type="text" [(ngModel)]="walkInForm.fullName" (ngModelChange)="onIdentityFieldChange()" name="walkInName" required placeholder="e.g. John Doe"
                    class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base sm:text-sm focus:ring-2 focus:ring-amber-500 bg-slate-50/50 font-medium">
           </div>
 
@@ -76,7 +76,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Date of Birth *</label>
-              <input type="date" [(ngModel)]="walkInForm.dateOfBirth" name="walkInDob" required
+              <input type="date" [(ngModel)]="walkInForm.dateOfBirth" (ngModelChange)="onIdentityFieldChange()" name="walkInDob" required
                      class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-base sm:text-sm bg-slate-50/50 focus:ring-2 focus:ring-amber-500">
             </div>
             <div>

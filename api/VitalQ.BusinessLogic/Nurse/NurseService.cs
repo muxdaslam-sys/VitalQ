@@ -288,10 +288,23 @@ public class NurseService : INurseService
         assessment.AssessedAtUtc = DateTime.UtcNow;
 
         // 4. Transition token to 'Waiting' in doctor's queue
+        //    When recording follow-up vitals for an already-waiting Code-Red patient, preserve TriagedAtUtc & AgingAnchorUtc.
+        var wasWaitingRed = token.Status == "Waiting" && token.BaseWeight >= PriorityScoreCalculator.BaseWeightRed;
+        var nowUtc = DateTime.UtcNow;
         token.Status = "Waiting";
         token.BaseWeight = baseWeight;
-        token.PriorityScore = baseWeight;
-        token.TriagedAtUtc = DateTime.UtcNow;
+        if (wasWaitingRed && baseWeight >= PriorityScoreCalculator.BaseWeightRed)
+        {
+            var anchor = token.AgingAnchorUtc ?? token.TriagedAtUtc ?? nowUtc;
+            token.TriagedAtUtc ??= nowUtc;
+            token.PriorityScore = Math.Max(baseWeight, PriorityScoreCalculator.CalculateScore(baseWeight, anchor, nowUtc));
+        }
+        else
+        {
+            token.PriorityScore = baseWeight;
+            token.TriagedAtUtc = nowUtc;
+            token.AgingAnchorUtc = nowUtc;
+        }
 
         await _context.SaveChangesAsync();
 
@@ -1088,11 +1101,13 @@ public class NurseService : INurseService
         }
 
         // Generate contextual wayfinding instruction based on current queue stage
+        var formattedRoom = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatRoomLabel(room);
+        var formattedDoctor = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatDoctorName(doctorName);
         var nextStepInstruction = t.Status switch
         {
             "Booked" => $"Please report to {stationName} ({stationFloor}) for Vital Signs Intake.",
-            "Waiting" => $"Vitals recorded ({t.TriageAssessment?.TriageLevel ?? "Green"}). Please wait in the lounge outside Room {room} ({stationFloor}).",
-            "Called" => $"Please enter Room {room} for your consultation with Dr. {doctorName}.",
+            "Waiting" => $"Vitals recorded ({t.TriageAssessment?.TriageLevel ?? "Green"}). Please wait in the lounge outside {formattedRoom} ({stationFloor}).",
+            "Called" => $"Please enter {formattedRoom} for your consultation with {formattedDoctor}.",
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",
             "Cancelled" => "Appointment was cancelled.",
             _ => $"Please proceed to {stationFloor}."
@@ -1123,10 +1138,14 @@ public class NurseService : INurseService
             PainScale = t.TriageAssessment?.PainScale,
             NurseNotes = t.TriageAssessment?.NurseNotes,
             NurseName = t.TriageAssessment?.NurseUser?.FullName,
+            IsManualOverride = t.TriageAssessment?.IsManualOverride ?? false,
+            OverrideTriageLevel = t.TriageAssessment?.IsManualOverride == true ? t.TriageAssessment.TriageLevel : null,
+            OverrideReason = t.TriageAssessment?.OverrideReason,
             SkipCount = skipCount,
             BookedAtUtc = t.BookedAtUtc,
             TriagedAtUtc = t.TriagedAtUtc,
             CalledAtUtc = t.CalledAtUtc,
+            SkippedAtUtc = t.SkippedAtUtc,
             CompletedAtUtc = t.CompletedAtUtc,
             ConsultationNotes = t.ConsultationNotes,
             RowVersion = t.RowVersion ?? Array.Empty<byte>(),

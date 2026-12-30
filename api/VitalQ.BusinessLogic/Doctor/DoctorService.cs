@@ -322,7 +322,7 @@ public class DoctorService : IDoctorService
         if (activeInChamber != null)
         {
             throw new InvalidOperationException(
-                $"Cannot summon a new patient while Token #{activeInChamber.TokenNumber} is currently in {FormatRoomLabel(doctor.RoomNumber)}. " +
+                $"Cannot summon a new patient while Token #{activeInChamber.TokenNumber} is currently in {VitalQ.Entities.Common.ClinicalLabelFormatter.FormatRoomLabel(doctor.RoomNumber)}. " +
                 "Please finalize clinical notes and discharge the current patient first.");
         }
 
@@ -878,8 +878,8 @@ public class DoctorService : IDoctorService
         var room = t.Doctor?.RoomNumber ?? "Consultation Room";
         var doctorName = t.Doctor?.User?.FullName ?? "Doctor";
 
-        var formattedRoom = FormatRoomLabel(room);
-        var formattedDoctor = FormatDoctorName(doctorName);
+        var formattedRoom = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatRoomLabel(room);
+        var formattedDoctor = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatDoctorName(doctorName);
 
         var nextStepInstruction = t.Status switch
         {
@@ -924,12 +924,16 @@ public class DoctorService : IDoctorService
             PainScale = t.TriageAssessment?.PainScale,
             NurseNotes = t.TriageAssessment?.NurseNotes,
             NurseName = t.TriageAssessment?.NurseUser?.FullName,
+            IsManualOverride = t.TriageAssessment?.IsManualOverride ?? false,
+            OverrideTriageLevel = t.TriageAssessment?.IsManualOverride == true ? t.TriageAssessment.TriageLevel : null,
+            OverrideReason = t.TriageAssessment?.OverrideReason,
             PatientsAhead = patientsAhead,
             EstimatedWaitMinutes = patientsAhead * avgConsultationMins,
             SkipCount = skipCount,
             BookedAtUtc = t.BookedAtUtc,
             TriagedAtUtc = t.TriagedAtUtc,
             CalledAtUtc = t.CalledAtUtc,
+            SkippedAtUtc = t.SkippedAtUtc,
             CompletedAtUtc = t.CompletedAtUtc,
             ConsultationNotes = t.ConsultationNotes,
             RowVersion = t.RowVersion ?? Array.Empty<byte>(),
@@ -938,22 +942,6 @@ public class DoctorService : IDoctorService
             LocationFloor = stationFloor,
             NextStepInstruction = nextStepInstruction
         };
-    }
-
-    private static string FormatRoomLabel(string? room)
-    {
-        var trimmed = (room ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(trimmed)) return "Consultation Room";
-        return trimmed.StartsWith("Room ", StringComparison.OrdinalIgnoreCase) ? trimmed : $"Room {trimmed}";
-    }
-
-    private static string FormatDoctorName(string? name)
-    {
-        var trimmed = (name ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(trimmed)) return "Doctor";
-        return trimmed.StartsWith("Dr.", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("Dr ", StringComparison.OrdinalIgnoreCase)
-            ? trimmed
-            : $"Dr. {trimmed}";
     }
 
     #endregion

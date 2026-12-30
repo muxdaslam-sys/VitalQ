@@ -543,4 +543,65 @@ public class NurseServiceTriageTests
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Cannot cancel a consultation that has already been completed*");
     }
+
+    [Fact]
+    public async Task RecordVitalsAndTriageAsync_CodeRedFollowUpWithOverride_PreservesOverrideAndWaitAnchor()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var nurseUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "nurse.red",
+            FullName = "Nurse Clara",
+            Role = "Nurse",
+            PhoneNumber = "5553334444",
+            Password = "hash",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var originalTriagedAt = DateTime.UtcNow.AddMinutes(-8);
+        var token = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-RED-FU",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BaseWeight = 1000,
+            PriorityScore = 1016,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-10),
+            TriagedAtUtc = originalTriagedAt,
+            AgingAnchorUtc = originalTriagedAt,
+            SkippedAtUtc = DateTime.UtcNow.AddMinutes(-2),
+            RowVersion = new byte[] { 1 }
+        };
+        await context.Users.AddAsync(nurseUser);
+        await context.QueueTokens.AddAsync(token);
+        await context.SaveChangesAsync();
+
+        var service = new NurseService(context);
+        var result = await service.RecordVitalsAndTriageAsync(token.Id, nurseUser.Id, new TriageRequest
+        {
+            SpO2 = 98,
+            SystolicBp = 120,
+            DiastolicBp = 80,
+            HeartRate = 75,
+            Temperature = 36.8m,
+            PainScale = 1,
+            IsManualOverride = true,
+            OverrideTriageLevel = "Red",
+            OverrideReason = "Witnessed chest collapse in lounge"
+        });
+
+        result.TriageLevel.Should().Be("Red");
+        result.BaseWeight.Should().Be(1000);
+        result.PriorityScore.Should().BeGreaterThanOrEqualTo(1016);
+        result.TriagedAtUtc.Should().Be(originalTriagedAt);
+        result.IsManualOverride.Should().BeTrue();
+        result.OverrideTriageLevel.Should().Be("Red");
+        result.OverrideReason.Should().Be("Witnessed chest collapse in lounge");
+        result.SkippedAtUtc.Should().Be(token.SkippedAtUtc);
+    }
 }

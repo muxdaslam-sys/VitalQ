@@ -1,3 +1,4 @@
+using VitalQ.Entities.Common;
 namespace VitalQ.Entities.DTOs;
 
 /// <summary>
@@ -70,10 +71,13 @@ public class PublicTokenTrackerResponse
 
     public static PublicTokenTrackerResponse FromQueueToken(QueueTokenResponse token)
     {
+        var formattedRoom = ClinicalLabelFormatter.FormatRoomLabel(token.RoomNumber);
+        var formattedDoctor = ClinicalLabelFormatter.FormatDoctorName(token.DoctorName);
+
         var safeNextStep = token.Status switch
         {
-            "Waiting" => $"Please wait in the lounge outside Room {token.RoomNumber} ({token.LocationFloor ?? "OPD"}).",
-            "Called" => $"Please enter Room {token.RoomNumber} for your consultation with Dr. {token.DoctorName}.",
+            "Waiting" => $"Please wait in the lounge outside {formattedRoom} ({token.LocationFloor ?? "OPD"}).",
+            "Called" => $"Please enter {formattedRoom} for your consultation with {formattedDoctor}.",
             "Booked" => token.NextStepInstruction,
             "Skipped" => token.NextStepInstruction,
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",

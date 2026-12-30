@@ -233,14 +233,17 @@ public class PublicService : IPublicService
         var room = d.RoomNumber ?? string.Empty;
         var doctorName = d.User?.FullName ?? string.Empty;
 
+        var formattedRoom = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatRoomLabel(room);
+        var formattedDoctor = VitalQ.Entities.Common.ClinicalLabelFormatter.FormatDoctorName(doctorName);
+
         var nextStepInstruction = t.Status switch
         {
             "Booked" => $"Please report to {stationName} ({stationFloor}) for Vital Signs Intake.",
-            "Waiting" => $"Please wait in the lounge outside Room {room} ({stationFloor}).",
-            "Called" => $"Please enter Room {room} for your consultation with Dr. {doctorName}.",
+            "Waiting" => $"Please wait in the lounge outside {formattedRoom} ({stationFloor}).",
+            "Called" => $"Please enter {formattedRoom} for your consultation with {formattedDoctor}.",
             "Completed" => "Consultation completed. Thank you for visiting VitalQ.",
             "Cancelled" => "Appointment was cancelled.",
-            "Skipped" => $"Missed call. Please report to {stationName} ({stationFloor}) or Room {room} immediately to retain your place.",
+            "Skipped" => $"Missed call. Please report to {stationName} ({stationFloor}) or {formattedRoom} immediately to retain your place.",
             "Expired" => "Consultation slip has expired.",
             _ => $"Please proceed to {stationFloor}."
         };

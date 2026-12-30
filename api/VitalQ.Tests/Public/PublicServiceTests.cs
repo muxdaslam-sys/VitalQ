@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using VitalQ.BusinessLogic.Services;
+using VitalQ.Entities.DTOs;
 using VitalQ.Entities.Models;
 using VitalQ.Tests.Helpers;
 
@@ -229,5 +230,50 @@ public class PublicServiceTests
         var service = new PublicService(context, new MemoryCache(new MemoryCacheOptions()));
         var doctors = await service.GetAvailableDoctorsAsync(dept.Id);
         doctors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TrackTokenAsync_PrefixedDoctorAndRoom_DoesNotDuplicateLabels()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, doctorUser, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        doctor.RoomNumber = "Room 201";
+        doctorUser.FullName = "Dr. Allen";
+
+        var token = new QueueToken
+        {
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-FMT-1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Called",
+            PriorityScore = 1000,
+            BaseWeight = 1000,
+            BookedAtUtc = DateTime.UtcNow,
+            CalledAtUtc = DateTime.UtcNow,
+            RowVersion = new byte[] { 1 }
+        };
+        context.QueueTokens.Add(token);
+        await context.SaveChangesAsync();
+
+        var service = new PublicService(context, new MemoryCache(new MemoryCacheOptions()));
+        var tracked = await service.TrackTokenAsync("CARD-FMT-1");
+
+        tracked.Should().NotBeNull();
+        tracked!.NextStepInstruction.Should().Contain("Room 201").And.NotContain("Room Room");
+        tracked.NextStepInstruction.Should().Contain("Dr. Allen").And.NotContain("Dr. Dr.");
+
+        var fromToken = PublicTokenTrackerResponse.FromQueueToken(new QueueTokenResponse
+        {
+            Id = token.Id,
+            TokenNumber = token.TokenNumber,
+            PatientName = "John Doe",
+            DoctorName = "Dr. Allen",
+            RoomNumber = "Room 201",
+            Status = "Called"
+        });
+        fromToken.NextStepInstruction.Should().Contain("Room 201").And.NotContain("Room Room");
+        fromToken.NextStepInstruction.Should().Contain("Dr. Allen").And.NotContain("Dr. Dr.");
     }
 }

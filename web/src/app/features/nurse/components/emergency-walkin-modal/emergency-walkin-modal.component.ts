@@ -140,6 +140,24 @@ export class EmergencyWalkinModalComponent implements OnChanges {
     this.phoneSearch$.next(phone);
   }
 
+  /**
+   * Unlinks an auto-matched returning patient if the nurse edits Name or DOB
+   * so a different family member sharing the phone number is never booked under the wrong chart.
+   */
+  onIdentityFieldChange(): void {
+    const match = this.existingPatientMatch();
+    if (!match) return;
+
+    const formName = (this.walkInForm.fullName || '').trim().toLowerCase();
+    const matchName = (match.fullName || '').trim().toLowerCase();
+    const formDob = (this.walkInForm.dateOfBirth || '').trim();
+    const matchDob = match.dateOfBirth ? match.dateOfBirth.split('T')[0] : '';
+
+    if (formName !== matchName || (matchDob && formDob !== matchDob)) {
+      this.existingPatientMatch.set(null);
+    }
+  }
+
   selectMatchingPatient(match: PatientSearchResult): void {
     this.existingPatientMatch.set(match);
     this.walkInForm.fullName = match.fullName;

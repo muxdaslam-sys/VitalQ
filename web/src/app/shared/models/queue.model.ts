@@ -49,7 +49,7 @@ export interface Doctor {
   specialization: string;
   /** Consultation room or chamber number (e.g., 'Room 101') */
   roomNumber: string;
-  /** Current duty availability: 'Available', 'InConsultation', 'OnBreak', 'OffDuty' */
+  /** Current duty availability: 'Available', 'Busy', 'OnLeave' */
   status: string;
   /** Average consultation duration in minutes used for wait time estimates */
   avgConsultationMinutes: number;
@@ -118,7 +118,7 @@ export interface QueueToken {
   status: 'Booked' | 'Waiting' | 'Called' | 'Skipped' | 'Completed' | 'Cancelled' | 'Expired';
   /** Dynamically computed score (BaseWeight + Waiting Minutes * Rate) */
   priorityScore: number;
-  /** Clinical urgency weight assigned during nurse triage (0 to 100) */
+  /** Clinical urgency weight assigned during nurse triage (100 = Green, 500 = Yellow, 1000 = Red) */
   baseWeight: number;
   /** Emergency severity level: 'Red' (Immediate), 'Yellow' (Urgent), 'Green' (Standard) */
   triageLevel?: string;
@@ -132,6 +132,9 @@ export interface QueueToken {
   painScale?: number;
   nurseNotes?: string;
   nurseName?: string;
+  isManualOverride?: boolean;
+  overrideTriageLevel?: string | null;
+  overrideReason?: string | null;
   /** Real-time number of patients queued ahead for the same doctor */
   patientsAhead: number;
   /** Dynamic estimated wait time in minutes */
@@ -144,6 +147,8 @@ export interface QueueToken {
   triagedAtUtc?: string;
   /** UTC timestamp when doctor called the token */
   calledAtUtc?: string;
+  /** UTC timestamp when doctor skipped the token (60m hold countdown anchor) */
+  skippedAtUtc?: string;
   /** UTC timestamp when consultation completed */
   completedAtUtc?: string;
   /** Physician's clinical notes, advice, or cancellation reason */
