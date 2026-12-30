@@ -166,6 +166,18 @@ npm --prefix web run build && npm --prefix web run e2e
 k6 run -e BASE_URL=http://127.0.0.1:5089 tests/load/smoke.js
 ```
 
+### Real `k6` Benchmark Snapshot (`ubuntu-latest`, SQL Server 2022 + Redis + `.NET 8` Release)
+
+Measured via [GitHub Actions Run `52688020440`](https://github.com/muxdaslam-sys/VitalQ/actions/runs/52688020440) (loopback network; excludes internet WAN/TLS latency):
+
+| Profile | Peak VUs | Total Requests | RPS | `p50` | `p95` | 5xx Errors | Rate-Limit Shield (`429`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `smoke` | 5 | 200 | 9.9 | 0.68 ms | 35.62 ms | **0%** | 0 |
+| `load` | 100 | 18,061 | 179.6 | 0.16 ms | 0.29 ms | **0%** | 11,964 |
+| `spike` | 300 | 49,134 | 611.7 | 0.70 ms | 1.52 ms | **0%** | 24,367 |
+| `stress` | 500 | 198,789 | 1,983.8 | 0.42 ms | 1.95 ms | **0%** | 66,203 |
+| `signalr` | 50 | 1,424 | 21.9 | 0.23 ms | 0.40 ms | **0%** | 34 WS connected |
+
 ---
 
 ## Repository Guides
