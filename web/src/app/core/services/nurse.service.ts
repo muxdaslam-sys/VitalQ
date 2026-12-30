@@ -163,7 +163,7 @@ export class NurseService {
     if (isRed) return 'Red';
 
     const isYellow =
-      (spo2 != null && spo2 >= 90 && spo2 <= 94) ||
+      (spo2 != null && spo2 >= 90 && spo2 < 95) ||
       (sys != null && ((sys >= 90 && sys <= 99) || (sys >= 160 && sys <= 200))) ||
       (dia != null && dia >= 105 && dia < 130) ||
       (hr != null && ((hr >= 110 && hr <= 140) || (hr >= 40 && hr < 50))) ||

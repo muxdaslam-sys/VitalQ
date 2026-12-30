@@ -180,7 +180,7 @@ export class PublicTrackerComponent implements OnInit, OnDestroy {
    * Silently refreshes active token in the background without triggering loading screen.
    */
   fetchTokenSilently(tokenNumber: string): void {
-    this.bookingService.trackToken(tokenNumber).subscribe({
+    this.bookingService.trackToken(tokenNumber, true).subscribe({
       next: (data) => {
         this.token.set(data);
         this.checkIfCalled(data);

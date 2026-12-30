@@ -426,11 +426,37 @@ public class PatientService : IPatientService
             .OrderBy(t => t.BookedAtUtc)
             .ToListAsync();
 
-        var responseList = new List<QueueTokenResponse>();
+        // Batch queue position lookup across all waiting tokens' doctors in a single SQL query (eliminates N+1 COUNT loops)
+        var waitingDoctorIds = tokens
+            .Where(t => t.Status == "Waiting")
+            .Select(t => t.DoctorId)
+            .Distinct()
+            .ToList();
+
+        var doctorLineEntries = waitingDoctorIds.Count > 0
+            ? await _context.QueueTokens
+                .AsNoTracking()
+                .Where(t => waitingDoctorIds.Contains(t.DoctorId)
+                         && t.BookedAtUtc >= today
+                         && t.BookedAtUtc < tomorrow
+                         && (t.Status == "Waiting" || t.Status == "Called"))
+                .Select(t => new { t.DoctorId, t.PriorityScore, t.BookedAtUtc })
+                .ToListAsync()
+            : new();
+
+        var responseList = new List<QueueTokenResponse>(tokens.Count);
         foreach (var token in tokens)
         {
             var res = MapToTokenResponse(token, token.Patient!, token.Doctor!);
-            await PopulateWaitingPositionAsync(res, token, today, tomorrow);
+            if (token.Status == "Waiting")
+            {
+                res.PatientsAhead = doctorLineEntries.Count(x =>
+                    x.DoctorId == token.DoctorId &&
+                    (x.PriorityScore > token.PriorityScore ||
+                     (x.PriorityScore == token.PriorityScore && x.BookedAtUtc < token.BookedAtUtc)));
+                var avgMinutes = token.Doctor?.AvgConsultationMinutes ?? 10;
+                res.EstimatedWaitMinutes = res.PatientsAhead * avgMinutes;
+            }
             responseList.Add(res);
         }
 

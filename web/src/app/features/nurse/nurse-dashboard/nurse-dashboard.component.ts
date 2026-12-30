@@ -219,6 +219,16 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
           this.doctors.set(stats.doctors);
         }
         this.allDeskTokens.set(tokens);
+        const openDoc = this.activeDoctorQueue();
+        if (!showLoader && openDoc) {
+          this.nurseService.getDoctorQueue(openDoc.doctorId).subscribe({
+            next: refreshed => {
+              if (this.activeDoctorQueue()?.doctorId === openDoc.doctorId) {
+                this.activeDoctorQueue.set(refreshed);
+              }
+            }
+          });
+        }
         if (showLoader) this.isRefreshing.set(false);
       },
       error: () => {

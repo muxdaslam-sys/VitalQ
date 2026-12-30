@@ -71,8 +71,9 @@ export class BookingService {
    * Endpoint: GET /api/patient/bookings/active
    * Enables multi-slip tracking on the Patient Dashboard when a parent books for multiple children.
    */
-  getMyTokens(): Observable<QueueToken[]> {
-    return this.http.get<QueueToken[]>(`${this.api}/patient/bookings/active`);
+  getMyTokens(silent = false): Observable<QueueToken[]> {
+    const headers = silent ? { 'X-Silent-Poll': 'true' } : undefined;
+    return this.http.get<QueueToken[]>(`${this.api}/patient/bookings/active`, { headers });
   }
 
   /**
@@ -100,9 +101,10 @@ export class BookingService {
    * 
    * @param tokenNumber Serial code printed on physical slip (e.g. 'CARD-104')
    */
-  trackToken(tokenNumber: string): Observable<QueueToken> {
+  trackToken(tokenNumber: string, silent = false): Observable<QueueToken> {
     const cleanToken = encodeURIComponent(tokenNumber.trim().toUpperCase());
-    return this.http.get<QueueToken>(`${this.api}/public/track/${cleanToken}`);
+    const headers = silent ? { 'X-Silent-Poll': 'true' } : undefined;
+    return this.http.get<QueueToken>(`${this.api}/public/track/${cleanToken}`, { headers });
   }
 
   //#endregion

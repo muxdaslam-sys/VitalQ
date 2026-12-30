@@ -163,4 +163,85 @@ public class PatientServiceTests
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Cannot cancel a consultation that has already been completed*");
     }
+
+    [Fact]
+    public async Task GetMyActiveTokensAsync_IncludesSkippedAndComputesBatchedPositions()
+    {
+        using var context = TestDbContextFactory.Create();
+        var (dept, doctor, _, patient) = await TestDbContextFactory.SeedTestClinicAsync(context);
+        var patientUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = patient.PhoneNumber,
+            Password = "Password123",
+            FullName = patient.FullName,
+            PhoneNumber = patient.PhoneNumber,
+            Role = "Patient",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        patient.UserId = patientUser.Id;
+        await context.Users.AddAsync(patientUser);
+        var otherPatient = new PatientEntity
+        {
+            Id = Guid.NewGuid(),
+            MedicalRecordNumber = "MRN-999001",
+            FullName = "Ahead Patient",
+            PhoneNumber = "1112223333",
+            DateOfBirth = new DateOnly(1990, 1, 1),
+            Gender = "Female",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        await context.Patients.AddAsync(otherPatient);
+
+        var aheadWaiting = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-A1",
+            PatientId = otherPatient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BaseWeight = 500,
+            PriorityScore = 500,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-10)
+        };
+        var myWaiting = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-M1",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Waiting",
+            BaseWeight = 100,
+            PriorityScore = 100,
+            BookedAtUtc = DateTime.UtcNow.AddMinutes(-5)
+        };
+        var mySkipped = new QueueToken
+        {
+            RowVersion = new byte[] { 1, 0, 0, 0 },
+            Id = Guid.NewGuid(),
+            TokenNumber = "CARD-M2",
+            PatientId = patient.Id,
+            DepartmentId = dept.Id,
+            DoctorId = doctor.Id,
+            Status = "Skipped",
+            SkipCount = 1,
+            BookedAtUtc = DateTime.UtcNow
+        };
+        await context.QueueTokens.AddRangeAsync(aheadWaiting, myWaiting, mySkipped);
+        await context.SaveChangesAsync();
+
+        var service = new PatientService(context, new Mock<IAuthService>().Object);
+        var active = (await service.GetMyActiveTokensAsync(patientUser!.Id)).ToList();
+
+        active.Should().HaveCount(2);
+        active.Single(t => t.TokenNumber == "CARD-M1").PatientsAhead.Should().Be(1);
+        active.Single(t => t.TokenNumber == "CARD-M1").EstimatedWaitMinutes.Should().Be(10);
+        active.Single(t => t.TokenNumber == "CARD-M2").Status.Should().Be("Skipped");
+        active.Single(t => t.TokenNumber == "CARD-M2").NextStepInstruction.Should().Contain("Missed call");
+    }
 }

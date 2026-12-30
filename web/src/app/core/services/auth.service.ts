@@ -209,7 +209,7 @@ export class AuthService {
    * Decodes the payload directly without external dependencies.
    */
   isTokenExpired(): boolean {
-    const token = this.getStoredToken();
+    const token = this.accessToken() ?? this.getStoredToken();
     if (!token) return true;
     try {
       const parts = token.split('.');
@@ -237,17 +237,21 @@ export class AuthService {
    * Persists authentication tokens and user profile to storage and signals.
    */
   private setSession(authResult: AuthResponse): void {
-    sessionStorage.setItem('vq_token', authResult.accessToken);
-    sessionStorage.setItem('vq_user', JSON.stringify(authResult.user));
-    localStorage.removeItem('vq_token');
-    localStorage.removeItem('vq_user');
+    try {
+      sessionStorage.setItem('vq_token', authResult.accessToken);
+      sessionStorage.setItem('vq_user', JSON.stringify(authResult.user));
+      localStorage.removeItem('vq_token');
+      localStorage.removeItem('vq_user');
+    } catch {
+      // Ignore storage quota/privacy-mode errors; in-memory signals keep current tab working
+    }
     this.accessToken.set(authResult.accessToken);
     this.currentUser.set(authResult.user);
     this.connectUserSessionChannel(authResult.user.id);
   }
 
   private getCurrentSessionId(): string | null {
-    const token = this.getStoredToken();
+    const token = this.accessToken() ?? this.getStoredToken();
     if (!token) return null;
     try {
       const parts = token.split('.');
@@ -272,10 +276,14 @@ export class AuthService {
    * Purges cached session tokens and resets reactive signals.
    */
   private clearSession(): void {
-    sessionStorage.removeItem('vq_token');
-    sessionStorage.removeItem('vq_user');
-    localStorage.removeItem('vq_token');
-    localStorage.removeItem('vq_user');
+    try {
+      sessionStorage.removeItem('vq_token');
+      sessionStorage.removeItem('vq_user');
+      localStorage.removeItem('vq_token');
+      localStorage.removeItem('vq_user');
+    } catch {
+      // Ignore storage access errors
+    }
     this.accessToken.set(null);
     this.currentUser.set(null);
   }
