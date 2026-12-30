@@ -1,0 +1,171 @@
+name: VitalQ Load & Stress Benchmark (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Which k6 test profile to execute'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - smoke
+          - load
+          - spike
+          - stress
+          - signalr
+          - all
+
+concurrency:
+  group: load-test-benchmark
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  k6-benchmark:
+    name: Run k6 Benchmark (${{ inputs.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Start SQL Server 2022 and Redis Alpine Containers
+        run: |
+          SQL_PASS="Vq$(openssl rand -hex 12)!A1"
+          JWT_KEY="$(openssl rand -hex 32)"
+          echo "SQL_PASS=$SQL_PASS" >> $GITHUB_ENV
+          echo "JWT_KEY=$JWT_KEY" >> $GITHUB_ENV
+
+          docker run -d --name vitalq-sql-bench \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_SA_PASSWORD="$SQL_PASS" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          docker run -d --name vitalq-redis-bench \
+            -p 6379:6379 \
+            redis:alpine
+
+          echo "Waiting for SQL Server 2022 to accept connections..."
+          for i in $(seq 1 40); do
+            if docker exec vitalq-sql-bench /opt/mssql-tools18/bin/sqlcmd \
+              -S localhost -U sa -P "$SQL_PASS" -C -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready on attempt $i."
+              break
+            fi
+            if [ "$i" -eq 40 ]; then
+              echo "ERROR: SQL Server failed to become ready in time."
+              docker logs vitalq-sql-bench | tail -n 50
+              exit 1
+            fi
+            sleep 3
+          done
+
+      - name: Build & Start VitalQ .NET 8 API (Release)
+        run: |
+          dotnet restore api/VitalQ.sln
+          dotnet build api/VitalQ.sln --configuration Release --no-restore --warnaserror
+
+          echo "Running real SQL Server 2022 integration tests..."
+          VITALQ_TEST_SQL_CONNECTION="Server=127.0.0.1,1433;Database=master;User Id=sa;Password=${SQL_PASS};TrustServerCertificate=True;" \
+          dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --configuration Release --no-build \
+            --filter "FullyQualifiedName~SqlServerRealDatabaseTests" --verbosity normal
+
+          echo "### Real SQL Server 2022 Integration Tests" >> $GITHUB_STEP_SUMMARY
+          echo "Passed: migrations, idempotent seed, 20-way atomic TokenGenerator, and ExecuteUpdateAsync expiry sweep (sparing active Called visits)." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          ASPNETCORE_ENVIRONMENT=Production \
+          ASPNETCORE_URLS=http://127.0.0.1:5089 \
+          ConnectionStrings__DefaultConnection="Server=127.0.0.1,1433;Database=VitalQBench;User Id=sa;Password=${SQL_PASS};TrustServerCertificate=True;MultipleActiveResultSets=true;" \
+          ConnectionStrings__RedisConnection="127.0.0.1:6379" \
+          Jwt__Key="${JWT_KEY}" \
+          dotnet run --project api/VitalQ.API/VitalQ.API.csproj --configuration Release --no-build \
+            > api-bench.log 2>&1 &
+
+          echo "API_PID=$!" >> $GITHUB_ENV
+
+          echo "Waiting for API readiness (auto-migrating SQL Server + seeding)..."
+          for i in $(seq 1 40); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5089/health) || STATUS="000"
+            if [ "$STATUS" = "200" ]; then
+              echo "VitalQ API is Healthy (HTTP 200) on attempt $i."
+              break
+            fi
+            if [ "$i" -eq 40 ]; then
+              echo "ERROR: VitalQ API failed to become healthy. Last status: $STATUS"
+              tail -n 100 api-bench.log
+              exit 1
+            fi
+            sleep 3
+          done
+
+      - name: Execute k6 Benchmark Suite
+        run: |
+          mkdir -p load-results
+          chmod 777 load-results
+
+          PROFILE="${{ inputs.profile }}"
+          if [ "$PROFILE" = "all" ]; then
+            PROFILES="smoke load spike stress signalr"
+          else
+            PROFILES="$PROFILE"
+          fi
+
+          echo "## VitalQ k6 Load & Stress Benchmark Scorecard" >> $GITHUB_STEP_SUMMARY
+          echo "Environment: \`ubuntu-latest\` (Docker SQL Server 2022 + Redis Alpine + .NET 8 Release API, loopback network)." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          OVERALL_STATUS=0
+          for P in $PROFILES; do
+            echo "============================================================"
+            echo "Running k6 profile: $P"
+            echo "============================================================"
+            OUT_TXT="load-results/${P}.txt"
+            OUT_JSON="load-results/${P}.json"
+
+            set +e
+            docker run --rm --network host \
+              -v "$PWD/tests/load:/scripts:ro" \
+              -v "$PWD/load-results:/results" \
+              grafana/k6 run \
+              -e BASE_URL=http://127.0.0.1:5089 \
+              --summary-export="/results/${P}.json" \
+              "/scripts/${P}.js" | tee "$OUT_TXT"
+            RUN_CODE=${PIPESTATUS[0]}
+            set -e
+
+            echo "### Profile: \`$P\` (exit code: $RUN_CODE)" >> $GITHUB_STEP_SUMMARY
+            echo '```text' >> $GITHUB_STEP_SUMMARY
+            tail -n 40 "$OUT_TXT" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+
+            if [ "$RUN_CODE" -ne 0 ]; then
+              OVERALL_STATUS=1
+            fi
+          done
+
+          exit $OVERALL_STATUS
+
+      - name: Upload k6 Benchmark Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-benchmark-results-${{ inputs.profile }}
+          path: load-results/
+          retention-days: 30
+
+      - name: Cleanup Containers & API Process
+        if: always()
+        run: |
+          if [ -n "${API_PID:-}" ]; then kill "$API_PID" 2>/dev/null || true; fi
+          docker rm -f vitalq-sql-bench vitalq-redis-bench 2>/dev/null || true
