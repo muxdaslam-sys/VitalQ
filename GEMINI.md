@@ -3,7 +3,7 @@
 > **Last Updated**: 2026-12-30  
 > **Repository Root**: `d:\Projects\VitalQ`  
 > **Monorepo Structure**: `api/` (.NET 8 Web API & Test Suite) & `web/` (Angular 19 SPA)  
-> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 97 xUnit/Integration Tests)  
+> **Backend Status**: 100% Completed, Symmetrical, Hardened & Verified (.NET 8 Web API & 99 xUnit/Integration Tests)  
 > **Frontend Status**: 100% Completed, Standalone, OnPush & Verified (Angular 19, 39 Jasmine Tests & 7 Playwright E2E Tests)  
 > **Database**: Microsoft SQL Server Express (Local) & Azure SQL Serverless (Private Managed Identity Connection)  
 > **Cloud Status**: Modules 2, 3, 4, 5, 6, 7 & 8 Completed: Live on Azure Container Apps with Serverless Azure SQL Database (Managed Identity), Redis Distributed Cache, Application Insights APM, Azure Key Vault, Azure Bicep IaC, Azure Monitor Metric Alerting, Availability Test Templates, and Trivy CVE Scanners  
@@ -11,9 +11,9 @@
 > **Live API Service**: [ca-vitalq-api](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io)  
 > **Live Health Endpoint**: [ca-vitalq-api/health/live](https://ca-vitalq-api.politeisland-88851c55.centralindia.azurecontainerapps.io/health/live) (HTTP 200 Healthy)  
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
-> **Test Coverage**: 143 Automated Tests Across the Stack (97 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
+> **Test Coverage**: 145 Automated Tests Across the Stack (99 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
-> **Release Tag**: `v1.5.0`  
+> **Release Tag**: `v1.6.0`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
@@ -89,7 +89,7 @@ VitalQ/
 │   │   ├── Models/                     # Entities (User, Patient, QueueToken, NursingStation, etc.)
 │   │   └── DTOs/                       # Data Transfer Objects
 │   │
-│   └── VitalQ.Tests/                   # 97 xUnit Unit, Concurrency & Integration Tests
+│   └── VitalQ.Tests/                   # 99 xUnit Unit, Concurrency & Integration Tests
 │       ├── Admin/                      # AdminServiceTests.cs
 │       ├── Algorithms/                 # MrnGeneratorTests.cs & PriorityScoreCalculatorTests.cs
 │       ├── Auth/                       # AuthServiceTests.cs
@@ -227,7 +227,7 @@ VitalQ/
 Whenever modifying or analyzing this codebase, every AI agent must strictly follow these rules:
 
 1. **Zero Em/En Dashes**: Never use em dashes or en dashes anywhere in text, documentation, comments, commit messages, or code. Use standard hyphens `-` or colons `:`.
-2. **Preserve 100% Test Pass Rate**: All 143 automated tests (97 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
+2. **Preserve 100% Test Pass Rate**: All 145 automated tests (99 backend xUnit, 39 frontend Jasmine, and 7 Playwright E2E) must remain green on every modification. Run tests before declaring any task complete:
    - Backend: `dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --no-restore`
    - Frontend: `npm --prefix web test -- --watch=false`
    - End-to-End: `npm --prefix web run e2e`

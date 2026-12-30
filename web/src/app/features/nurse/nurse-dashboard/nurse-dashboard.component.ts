@@ -226,7 +226,8 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
               if (this.activeDoctorQueue()?.doctorId === openDoc.doctorId) {
                 this.activeDoctorQueue.set(refreshed);
               }
-            }
+            },
+            error: () => { /* Keep existing modal snapshot on transient refresh failure */ }
           });
         }
         if (showLoader) this.isRefreshing.set(false);
@@ -330,23 +331,17 @@ export class NurseDashboardComponent implements OnInit, OnDestroy {
   /**
    * Refreshes the doctor's active chamber queue in place after a patient is restored.
    */
-  onDoctorQueuePatientRequeued(doctorId: string): void {
+  onDoctorQueuePatientRequeued(_doctorId: string): void {
+    // loadAllData(false) also refreshes the open DoctorQueueModal snapshot once
     this.loadAllData(false);
-    this.nurseService.getDoctorQueue(doctorId).subscribe({
-      next: data => this.activeDoctorQueue.set(data),
-      error: () => this.activeDoctorQueue.set(null)
-    });
   }
 
   /**
    * Refreshes the doctor's active chamber queue in place after a patient is cancelled or transferred.
    */
-  onDoctorQueuePatientCancelled(doctorId: string): void {
+  onDoctorQueuePatientCancelled(_doctorId: string): void {
+    // loadAllData(false) also refreshes the open DoctorQueueModal snapshot once
     this.loadAllData(false);
-    this.nurseService.getDoctorQueue(doctorId).subscribe({
-      next: data => this.activeDoctorQueue.set(data),
-      error: () => this.activeDoctorQueue.set(null)
-    });
   }
 
   openPatientChart(patientId: string): void {

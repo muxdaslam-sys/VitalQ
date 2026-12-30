@@ -39,6 +39,17 @@ export class TriageModalComponent implements OnInit {
       this.vitalsForm.temperature = this.token.temperature ?? null;
       this.vitalsForm.painScale = this.token.painScale ?? null;
       this.vitalsForm.nurseNotes = this.token.nurseNotes ?? null;
+
+      // Preserve existing manual override (e.g. Code-Red emergency walk-in awaiting follow-up vitals)
+      const isExistingCodeRedWaiting =
+        this.token.status === 'Waiting' &&
+        this.token.baseWeight >= 1000 &&
+        this.token.triageLevel === 'Red';
+      if (this.token.isManualOverride || isExistingCodeRedWaiting) {
+        this.vitalsForm.isManualOverride = true;
+        this.vitalsForm.overrideTriageLevel = this.token.overrideTriageLevel || this.token.triageLevel || 'Red';
+        this.vitalsForm.overrideReason = this.token.overrideReason || this.token.nurseNotes || 'Emergency Code-Red override preserved during follow-up vitals.';
+      }
     }
   }
   private readonly nurseService = inject(NurseService);

@@ -623,16 +623,16 @@
                         </span>
 
                         <span class="text-slate-500">
-                          Held for {{ getHoldMinutes(token.calledAtUtc) }}m
+                          Held for {{ getHoldMinutes(token.skippedAtUtc ?? token.calledAtUtc) }}m
                         </span>
 
-                        @if (getHoldMinutes(token.calledAtUtc) >= 60) {
+                        @if (getHoldMinutes(token.skippedAtUtc ?? token.calledAtUtc) >= 60) {
                           <span class="text-rose-600 font-bold text-[11px]">
                             (Expiring soon)
                           </span>
-                        } @else if (getHoldMinutes(token.calledAtUtc) >= 45) {
+                        } @else if (getHoldMinutes(token.skippedAtUtc ?? token.calledAtUtc) >= 45) {
                           <span class="text-rose-600 font-bold text-[11px]">
-                            (Expiring in {{ 60 - getHoldMinutes(token.calledAtUtc) }}m)
+                            (Expiring in {{ 60 - getHoldMinutes(token.skippedAtUtc ?? token.calledAtUtc) }}m)
                           </span>
                         }
                       </div>

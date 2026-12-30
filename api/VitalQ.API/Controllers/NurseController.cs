@@ -39,6 +39,12 @@ public class NurseController : ControllerBase
     [HttpGet("patients/search")]
     public async Task<IActionResult> SearchPatients([FromQuery] string query)
     {
+        var (allowed, _, _) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed)
+        {
+            return Forbid();
+        }
+
         var result = await _nurseService.SearchPatientsAsync(query);
         return Ok(result);
     }
@@ -226,6 +232,12 @@ public class NurseController : ControllerBase
     [HttpGet("patients/{patientId:guid}/tokens/today")]
     public async Task<IActionResult> GetPatientActiveTokens(Guid patientId)
     {
+        var (allowed, _, _) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed)
+        {
+            return Forbid();
+        }
+
         var result = await _nurseService.GetPatientActiveTokensAsync(patientId);
         return Ok(result);
     }
@@ -236,6 +248,12 @@ public class NurseController : ControllerBase
     [HttpGet("patients/{patientId:guid}/details")]
     public async Task<IActionResult> GetPatientDetails(Guid patientId)
     {
+        var (allowed, _, _) = await ResolveCallerStationScopeAsync(null);
+        if (!allowed)
+        {
+            return Forbid();
+        }
+
         try
         {
             var result = await _nurseService.GetPatientDetailsAsync(patientId);

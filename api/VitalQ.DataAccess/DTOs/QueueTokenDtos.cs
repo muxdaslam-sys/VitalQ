@@ -43,6 +43,9 @@ public class QueueTokenResponse
     public int? PainScale { get; set; }
     public string? NurseNotes { get; set; }
     public string? NurseName { get; set; }
+    public bool IsManualOverride { get; set; }
+    public string? OverrideTriageLevel { get; set; }
+    public string? OverrideReason { get; set; }
 
     /// <summary>
     /// Cumulative number of times this token has been skipped due to absence (0, 1, 2, or 3).
@@ -60,6 +63,7 @@ public class QueueTokenResponse
     public DateTime BookedAtUtc { get; set; }
     public DateTime? TriagedAtUtc { get; set; }
     public DateTime? CalledAtUtc { get; set; }
+    public DateTime? SkippedAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
 
     public string? ConsultationNotes { get; set; }

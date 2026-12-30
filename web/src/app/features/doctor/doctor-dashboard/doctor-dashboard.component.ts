@@ -14,7 +14,7 @@
  * ============================================================================
  */
 
-import { Component, OnInit, OnDestroy, HostListener, ElementRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ElementRef, inject, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { Subscription, Subject, timer } from 'rxjs';
@@ -176,14 +176,28 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
   private stopwatchIntervalId: any = null;
   private isDestroyed = false;
   private isRefreshingQueue = false;
+  private pendingQueueRefresh = false;
   private signalRInitialized = false;
   private pollerInitialized = false;
+  private lastSignalRState: string | null = null;
   private readonly onTabVisible = () => {
     const doc = this.doctorProfile();
     if (!document.hidden && doc && !this.isDestroyed) {
       this.syncProfileAndQueue(doc.id);
     }
   };
+
+  constructor() {
+    // Re-sync once whenever SignalR transitions back to 'connected' after a drop
+    effect(() => {
+      const state = this.signalR.connectionState();
+      const prev = this.lastSignalRState;
+      this.lastSignalRState = state;
+      if (prev && prev !== 'connected' && state === 'connected' && this.doctorProfile() && !this.isDestroyed) {
+        this.refreshSubject.next();
+      }
+    });
+  }
   // #endregion
 
   // #region 4. Lifecycle Hooks
@@ -296,8 +310,12 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
    * Supports silent background polling without toggling screen-level loading spinners.
    */
   fetchQueueAndStats(doctorId: string, showSpinner = false, silent = false): void {
-    if (!showSpinner && this.isRefreshingQueue) return;
+    if (!showSpinner && this.isRefreshingQueue) {
+      this.pendingQueueRefresh = true;
+      return;
+    }
     this.isRefreshingQueue = true;
+    this.pendingQueueRefresh = false;
 
     if (showSpinner) {
       this.isLoading.set(true);
@@ -330,6 +348,11 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
           this.currentVitals.set(null);
           this.stopConsultationTimer();
         }
+
+        if (this.pendingQueueRefresh) {
+          this.pendingQueueRefresh = false;
+          this.fetchQueueAndStats(doctorId, false, true);
+        }
       },
       error: (err: any) => {
         this.isRefreshingQueue = false;
@@ -337,6 +360,10 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
         this.isLoading.set(false);
         if (showSpinner) {
           this.toast.error(err.error?.message || 'Failed to refresh room queue.');
+        }
+        if (this.pendingQueueRefresh) {
+          this.pendingQueueRefresh = false;
+          this.fetchQueueAndStats(doctorId, false, true);
         }
       }
     });
@@ -412,7 +439,12 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
    * Leverages embedded vitals on the token directly for zero-latency presentation.
    */
   loadCurrentPatientVitals(called: QueueToken): void {
-    this.extractOrFetchVitals(called, (vitals) => this.currentVitals.set(vitals));
+    const requestedTokenId = called.id;
+    this.extractOrFetchVitals(called, (vitals) => {
+      if (this.currentCalled()?.id === requestedTokenId) {
+        this.currentVitals.set(vitals);
+      }
+    });
   }
 
   // #endregion
@@ -731,6 +763,7 @@ export class DoctorDashboardComponent implements OnInit, OnDestroy {
         if (this.activeHistoryPatientId !== patientId) return;
         this.patientHistoryList.set([]);
         this.isLoadingHistory.set(false);
+        this.toast.error('Failed to load patient encounter history.');
       }
     });
   }
