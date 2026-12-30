@@ -27,6 +27,9 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableSoftDelete: true
     softDeleteRetentionInDays: 90
     enableRbacAuthorization: false
+    // Required by Azure ARM when enableRbacAuthorization is false.
+    // API secret permissions are added immediately afterward via keyVaultAccessPolicy.bicep (name: 'add').
+    accessPolicies: []
   }
 }
 
