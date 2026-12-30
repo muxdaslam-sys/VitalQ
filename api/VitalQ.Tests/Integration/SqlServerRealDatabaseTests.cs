@@ -149,7 +149,31 @@ public class SqlServerRealDatabaseTests
             await using (var context = CreateSqlContext(connStr))
             {
                 await DbInitializer.InitializeAsync(context);
-                var doctor = await context.Doctors.AsNoTracking().FirstAsync();
+                var dept = await context.Departments.AsNoTracking().FirstAsync();
+
+                var doctorUser = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Username = "sqltest.doc",
+                    FullName = "Dr. SQL Test",
+                    Role = "Doctor",
+                    PhoneNumber = "5559990022",
+                    Password = "TestOnlyPassword1!",
+                    IsActive = true,
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+                var doctor = new VitalQ.Entities.Models.Doctor
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = doctorUser.Id,
+                    DepartmentId = dept.Id,
+                    Specialization = "Cardiology",
+                    RoomNumber = "Room 101",
+                    Status = "Available",
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+                context.Users.Add(doctorUser);
+                context.Doctors.Add(doctor);
                 doctorId = doctor.Id;
 
                 var patient = new VitalQ.Entities.Models.Patient
