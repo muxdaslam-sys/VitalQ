@@ -1,7 +1,7 @@
 # VitalQ - Universal Architecture & Code Map
 
 > **Single Source of Truth**: This file replaces `web/ARCHITECTURE.md` and maps both backend (`api/`) and frontend (`web/`) so any engineer or AI chat understands the entire system in 2 minutes without guessing.  
-> **Last Synced**: 2026-12-30 (Release `v1.6.1`, Final Polish, Dead-Code Cleanup, Nginx & Infra/CI Hardening)  
+> **Last Synced**: 2026-12-30 (Release `v1.6.2`, Key Vault Bicep ARM Hotfix)  
 > **Rule**: Always inspect the real source file linked below before proposing or editing code.
 
 ---

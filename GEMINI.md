@@ -13,7 +13,7 @@
 > **Real-Time Engine**: ASP.NET Core SignalR WebSockets (`/hubs/queue`) with Redis Scale-Out Backplane  
 > **Test Coverage**: 145 Automated Tests Across the Stack (99 Backend xUnit + 39 Frontend Jasmine + 7 Playwright E2E, 100% Pass Rate)  
 > **Active Branch**: `main`  
-> **Release Tag**: `v1.6.1`  
+> **Release Tag**: `v1.6.2`  
 > **SDLC Completeness**: 100% Completed (Phases 19-23 Enterprise SDLC Roadmap Completed)
 
 ---
