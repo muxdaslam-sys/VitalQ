@@ -1,7 +1,7 @@
 # VitalQ - Real-Time Hospital OPD Queue & CTAS Triage Platform
 
-[![Tests](https://img.shields.io/badge/Tests-145%2F145%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
-[![Release](https://img.shields.io/badge/Release-v1.6.1-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.6.1)
+[![Tests](https://img.shields.io/badge/Tests-148%2F148%20Passing-brightgreen)](https://github.com/muxdaslam-sys/VitalQ/actions)
+[![Release](https://img.shields.io/badge/Release-v1.7.0-blue)](https://github.com/muxdaslam-sys/VitalQ/releases/tag/v1.7.0)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular 19](https://img.shields.io/badge/Angular-19-DD0031)](https://angular.dev/)
 [![CodeQL](https://img.shields.io/badge/Security-CodeQL%20SAST-2088FF)](https://github.com/muxdaslam-sys/VitalQ/actions/workflows/codeql.yml)
@@ -97,13 +97,13 @@ Modular Azure Bicep templates provision and configure:
 
 ---
 
-## Automated Testing (`145 / 145` Passing)
+## Automated Testing (`148 / 148` Passing)
 
 ```
 +----------------------------------------------------------------------------------------+
-|                           145 AUTOMATED TESTS (100% PASS RATE)                         |
+|                           148 AUTOMATED TESTS (100% PASS RATE)                         |
 +------------------------------------+-------------------------+-------------------------+
-| BACKEND xUNIT & INTEGRATION (99)   | FRONTEND JASMINE (39)   | PLAYWRIGHT E2E (7)      |
+| BACKEND xUNIT & INTEGRATION (102)  | FRONTEND JASMINE (39)   | PLAYWRIGHT E2E (7)      |
 | - Auth, Admin, Doctor, Nurse,      | - AuthService (5)       | - Auth RBAC Gate (1)    |
 |   Patient & Public Unit Tests      | - AuthGuard (3)         | - Patient Portal (1)    |
 | - WebApplicationFactory HTTP &     | - ErrorPage (2)         | - Nurse Station (1)     |
@@ -152,7 +152,7 @@ docker compose up --build
 
 ### Execute Test Suites
 ```bash
-# Backend: 99 xUnit unit, stress, and HTTP integration tests
+# Backend: 102 xUnit unit, stress, and HTTP/SQL integration tests
 dotnet test api/VitalQ.Tests/VitalQ.Tests.csproj --collect:"XPlat Code Coverage"
 
 # Frontend: 39 Jasmine unit tests (headless Chrome)
@@ -160,6 +160,10 @@ npm --prefix web test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
 # End-to-End: 7 Microsoft Playwright clinical journey tests (Chromium)
 npm --prefix web run build && npm --prefix web run e2e
+
+# Load & Stress Benchmarking (optional, requires k6 + local API/Docker)
+# See tests/load/README.md or run GitHub Actions workflow "VitalQ Load & Stress Benchmark (k6)"
+k6 run -e BASE_URL=http://127.0.0.1:5089 tests/load/smoke.js
 ```
 
 ---
