@@ -34,7 +34,6 @@ import { Subscription } from 'rxjs';
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, ToastContainerComponent, BrandLogoComponent],
   templateUrl: './admin-layout.component.html',
-  styleUrl: './admin-layout.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AdminLayoutComponent implements OnInit, OnDestroy {

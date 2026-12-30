@@ -113,7 +113,7 @@ public class AdminController : ControllerBase
         try
         {
             var user = await _adminService.UpdateUserAsync(id, request, callerUserId);
-            var sessionRevoked = !request.IsActive || !string.IsNullOrWhiteSpace(request.Password);
+            var sessionRevoked = !request.IsActive;
             if (!sessionRevoked && _distributedCache != null)
             {
                 try
@@ -206,11 +206,21 @@ public class AdminController : ControllerBase
             {
                 try { await _notificationService.NotifyDoctorStatusChangedAsync(id, request.Status); } catch { /* Non-blocking */ }
             }
-            if (!string.IsNullOrWhiteSpace(request.Password))
+            var sessionRevoked = false;
+            if (_distributedCache != null)
             {
                 try
                 {
-                    await _notificationService.NotifySessionReplacedAsync(doctor.UserId, VitalQ.BusinessLogic.Services.AuthService.RevokedSessionMarker);
+                    var marker = await _distributedCache.GetStringAsync(AuthService.GetActiveSessionCacheKey(doctor.UserId));
+                    sessionRevoked = string.Equals(marker, AuthService.RevokedSessionMarker, StringComparison.Ordinal);
+                }
+                catch { /* Non-blocking */ }
+            }
+            if (sessionRevoked)
+            {
+                try
+                {
+                    await _notificationService.NotifySessionReplacedAsync(doctor.UserId, AuthService.RevokedSessionMarker);
                 }
                 catch { /* Non-blocking */ }
             }

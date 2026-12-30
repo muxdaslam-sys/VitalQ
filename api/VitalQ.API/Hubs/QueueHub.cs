@@ -47,17 +47,20 @@ public class QueueHub : Hub
 
     public async Task LeaveDoctorGroup(string doctorId)
     {
+        if (string.IsNullOrWhiteSpace(doctorId)) return;
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"doctor-{doctorId.ToLowerInvariant()}");
     }
 
     // Privacy-safe public queue-movement ping channel (receives doctorId only, zero patient PII)
     public async Task JoinDoctorPublicGroup(string doctorId)
     {
+        if (string.IsNullOrWhiteSpace(doctorId)) return;
         await Groups.AddToGroupAsync(Context.ConnectionId, $"doctor-public-{doctorId.ToLowerInvariant()}");
     }
 
     public async Task LeaveDoctorPublicGroup(string doctorId)
     {
+        if (string.IsNullOrWhiteSpace(doctorId)) return;
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"doctor-public-{doctorId.ToLowerInvariant()}");
     }
 
@@ -76,24 +79,14 @@ public class QueueHub : Hub
     // Anonymous-friendly single-token channel (unguessable UUID) for live chime/call alerts on /track
     public async Task JoinTokenGroup(string tokenId)
     {
+        if (string.IsNullOrWhiteSpace(tokenId)) return;
         await Groups.AddToGroupAsync(Context.ConnectionId, $"patient-{tokenId.ToLowerInvariant()}");
     }
 
     public async Task LeaveTokenGroup(string tokenId)
     {
+        if (string.IsNullOrWhiteSpace(tokenId)) return;
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"patient-{tokenId.ToLowerInvariant()}");
-    }
-
-    // Clinical department wide broadcast group
-    [Authorize(Roles = "Doctor,Nurse,Admin,Patient")]
-    public async Task JoinDepartmentGroup(string deptId)
-    {
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"department-{deptId.ToLowerInvariant()}");
-    }
-
-    public async Task LeaveDepartmentGroup(string deptId)
-    {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"department-{deptId.ToLowerInvariant()}");
     }
 
     // Hospital Administration real-time KPI overview group
@@ -123,6 +116,7 @@ public class QueueHub : Hub
 
     public async Task LeaveUserGroup(string userId)
     {
+        if (string.IsNullOrWhiteSpace(userId)) return;
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"user-{userId.ToLowerInvariant()}");
     }
 }

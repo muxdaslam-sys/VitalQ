@@ -20,6 +20,14 @@ param entraAdminLogin string = ''
 @description('Microsoft Entra ID administrator Object ID.')
 param entraAdminObjectId string = ''
 
+@description('Microsoft Entra ID administrator principal type (User, Group, or Application).')
+@allowed([
+  'User'
+  'Group'
+  'Application'
+])
+param entraAdminPrincipalType string = 'Group'
+
 @description('Auto-pause delay in minutes for serverless database.')
 param autoPauseDelayMinutes int = 60
 
@@ -37,7 +45,7 @@ resource sqlServer 'Microsoft.Sql/servers@2023-05-01-preview' = {
     publicNetworkAccess: 'Enabled'
     administrators: !empty(entraAdminObjectId) ? {
       administratorType: 'ActiveDirectory'
-      principalType: 'Group'
+      principalType: entraAdminPrincipalType
       login: entraAdminLogin
       sid: entraAdminObjectId
       tenantId: subscription().tenantId

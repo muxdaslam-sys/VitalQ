@@ -45,7 +45,6 @@ import { playHospitalChime } from '../../../shared/utils/hospital-chime.util';
     BrandLogoComponent
   ],
   templateUrl: './doctor-dashboard.component.html',
-  styleUrl: './doctor-dashboard.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DoctorDashboardComponent implements OnInit, OnDestroy {

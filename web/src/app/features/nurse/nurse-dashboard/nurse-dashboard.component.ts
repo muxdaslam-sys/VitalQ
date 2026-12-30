@@ -64,7 +64,6 @@ import { PatientDetailResponse } from '../../../shared/models/admin.model';
     TokenSlipComponent
   ],
   templateUrl: './nurse-dashboard.component.html',
-  styleUrl: './nurse-dashboard.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class NurseDashboardComponent implements OnInit, OnDestroy {

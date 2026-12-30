@@ -18,7 +18,7 @@
 
 import { Component, inject, signal, ElementRef, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastContainerComponent } from '../../../shared/components/toast-container/toast-container.component';
 import { BrandLogoComponent } from '../../../shared/components/brand-logo/brand-logo.component';
@@ -36,9 +36,6 @@ export class PatientLayoutComponent {
 
   /** Injected singleton AuthService providing current user profile and session methods */
   auth = inject(AuthService);
-
-  /** Injected Angular Router for navigation redirects */
-  private router = inject(Router);
 
   /** Injected ElementRef for detecting clicks outside the profile dropdown */
   private elRef = inject(ElementRef);
@@ -87,9 +84,7 @@ export class PatientLayoutComponent {
    */
   logout(): void {
     this.closeDropdown();
-    this.auth.logout().subscribe(() => {
-      this.router.navigate(['/login']);
-    });
+    this.auth.logout().subscribe();
   }
 
   //#endregion

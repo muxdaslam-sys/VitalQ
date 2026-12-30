@@ -15,7 +15,6 @@ import { TeleportToBodyDirective } from '../../../shared/directives/teleport.dir
   standalone: true,
   imports: [CommonModule, FormsModule, TeleportToBodyDirective],
   templateUrl: './nursing-stations.component.html',
-  styleUrl: './nursing-stations.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class NursingStationsComponent implements OnInit {

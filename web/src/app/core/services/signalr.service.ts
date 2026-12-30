@@ -64,7 +64,7 @@ export class SignalRService {
   private connectedToken: string | null = null;
 
   private getCurrentToken(): string {
-    return sessionStorage.getItem('vq_token') || localStorage.getItem('vq_token') || '';
+    return sessionStorage.getItem('vq_token') || '';
   }
 
   /**
@@ -116,27 +116,34 @@ export class SignalRService {
         this.connectionState.set('disconnected');
       });
 
-      // Automatically re-join active broadcast groups upon reconnection
+      // Automatically re-join active broadcast groups upon reconnection (isolated per group so one failure does not block others)
       this.hubConnection.onreconnected(async () => {
         this.isConnected = true;
         this.connectionState.set('connected');
+        const safeJoin = async (label: string, fn: () => Promise<void>) => {
+          try {
+            await fn();
+          } catch (err) {
+            console.warn(`SignalR rejoin failed for ${label}:`, err);
+          }
+        };
         if (this.activeDoctorGroupId) {
-          await this.joinDoctorGroup(this.activeDoctorGroupId);
+          await safeJoin('doctor', () => this.joinDoctorGroup(this.activeDoctorGroupId!));
         }
         if (this.isNurseStationGroupActive) {
-          await this.joinNurseStationGroup();
+          await safeJoin('nurse-station', () => this.joinNurseStationGroup());
         }
         if (this.isAdminGroupActive) {
-          await this.joinAdminGroup();
+          await safeJoin('admin', () => this.joinAdminGroup());
         }
         for (const tokenId of this.activeTokenGroupIds) {
-          await this.joinTokenGroup(tokenId);
+          await safeJoin('token', () => this.joinTokenGroup(tokenId));
         }
         for (const doctorId of this.activeDoctorPublicGroupIds) {
-          await this.joinDoctorPublicGroup(doctorId);
+          await safeJoin('doctor-public', () => this.joinDoctorPublicGroup(doctorId));
         }
         if (this.activeUserGroupId) {
-          await this.joinUserGroup(this.activeUserGroupId);
+          await safeJoin('user', () => this.joinUserGroup(this.activeUserGroupId!));
         }
       });
 
@@ -249,20 +256,6 @@ export class SignalRService {
     this.isAdminGroupActive = false;
     if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
       await this.hubConnection.invoke('LeaveAdminGroup');
-    }
-  }
-
-  /** Joins real-time updates for a specific clinical department (e.g. Cardiology OPD) */
-  async joinDepartmentGroup(deptId: string): Promise<void> {
-    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
-      await this.hubConnection.invoke('JoinDepartmentGroup', deptId.toLowerCase());
-    }
-  }
-
-  /** Leaves a department's broadcast group */
-  async leaveDepartmentGroup(deptId: string): Promise<void> {
-    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
-      await this.hubConnection.invoke('LeaveDepartmentGroup', deptId.toLowerCase());
     }
   }
 
